@@ -1,0 +1,433 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  AlertTriangle, Check, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
+} from 'lucide-react'
+import { supabase, PRODUCT_SELECT, type Order, type Product, type Review, type Settings } from '../../lib/supabase'
+import { useStore } from '../../lib/store'
+import { conditionLabel, rwf, slugify, timeAgo, waLink } from '../../lib/format'
+import { ProductImage, Stars } from '../../components/ui'
+
+const STATUS_STYLE: Record<Order['status'], string> = {
+  new: 'bg-blue-50 text-blue-700', confirmed: 'bg-amber-50 text-amber-700', completed: 'bg-green-50 text-green-700', cancelled: 'bg-slate-100 text-slate-500',
+}
+const toWa = (phone: string) => phone.replace(/\D/g, '').replace(/^0/, '250')
+
+function Title({ title, text, action }: { title: string; text?: string; action?: React.ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div><h1 className="text-2xl font-extrabold tracking-tight text-navy-900 sm:text-3xl">{title}</h1>{text && <p className="mt-1 text-slate-500">{text}</p>}</div>
+      {action}
+    </div>
+  )
+}
+
+/* ---------------- Dashboard ---------------- */
+export function AdminDashboard() {
+  const [d, setD] = useState<{ products: number; low: Product[]; orders: Order[]; pendingReviews: number; messages: number } | null>(null)
+  useEffect(() => {
+    Promise.all([
+      supabase.from('products').select('id', { count: 'exact', head: true }),
+      supabase.from('products').select(PRODUCT_SELECT).lte('stock', 2).order('stock'),
+      supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
+      supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('approved', false),
+      supabase.from('contact_messages').select('id', { count: 'exact', head: true }).eq('handled', false),
+    ]).then(([p, low, o, r, m]) => setD({ products: p.count ?? 0, low: (low.data as Product[]) ?? [], orders: (o.data as Order[]) ?? [], pendingReviews: r.count ?? 0, messages: m.count ?? 0 }))
+  }, [])
+  if (!d) return <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
+
+  const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0)
+  const monthOrders = d.orders.filter((o) => new Date(o.created_at) >= month && o.status !== 'cancelled')
+  const revenue = d.orders.filter((o) => o.status === 'completed' && new Date(o.created_at) >= month).reduce((s, o) => s + o.total, 0)
+  const newOrders = d.orders.filter((o) => o.status === 'new').length
+
+  const stats = [
+    { icon: ShoppingBag, label: 'New orders', value: newOrders, to: '/admin/orders', c: 'bg-blue-50 text-blue-600' },
+    { icon: TrendingUp, label: 'Sales this month', value: rwf(revenue), sub: `${monthOrders.length} orders`, to: '/admin/orders', c: 'bg-green-50 text-green-600' },
+    { icon: Star, label: 'Reviews to approve', value: d.pendingReviews, to: '/admin/reviews', c: 'bg-amber-50 text-amber-600' },
+    { icon: Inbox, label: 'Unread messages', value: d.messages, to: '/admin/messages', c: 'bg-pink-50 text-pink-600' },
+  ]
+
+  return (
+    <>
+      <Title title="Dashboard" text="Overview of your shop." action={<Link to="/admin/products?new=1" className="btn-primary"><Plus className="h-4 w-4" /> Add product</Link>} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map(({ icon: Icon, label, value, sub, to, c }) => (
+          <Link key={label} to={to} className="card flex items-center gap-4 p-5 transition hover:shadow-lg">
+            <span className={`grid h-12 w-12 place-items-center rounded-xl ${c}`}><Icon className="h-6 w-6" /></span>
+            <span><span className="block text-sm text-slate-500">{label}</span><span className="block text-xl font-extrabold text-navy-900">{value}</span>{sub && <span className="text-xs text-slate-400">{sub}</span>}</span>
+          </Link>
+        ))}
+      </div>
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+        <div className="card p-5">
+          <div className="mb-4 flex items-center justify-between"><h2 className="font-bold">Latest orders</h2><Link to="/admin/orders" className="text-sm font-semibold text-brand-700">See all</Link></div>
+          {d.orders.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No orders yet. They will appear here as soon as customers check out.</p> : (
+            <div className="divide-y divide-slate-100">
+              {d.orders.slice(0, 6).map((o) => (
+                <div key={o.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <span><b>{o.order_number}</b> · {o.customer_name}<span className="block text-xs text-slate-400">{timeAgo(o.created_at)}</span></span>
+                  <span className="text-right"><b>{rwf(o.total)}</b><span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${STATUS_STYLE[o.status]}`}>{o.status}</span></span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="card p-5">
+          <h2 className="mb-4 flex items-center gap-2 font-bold"><AlertTriangle className="h-4 w-4 text-amber-500" /> Low stock</h2>
+          {d.low.length === 0 ? <p className="text-sm text-slate-500">All products are well stocked. ({d.products} products)</p> : (
+            <div className="divide-y divide-slate-100">
+              {d.low.map((p) => (
+                <div key={p.id} className="flex items-center justify-between py-2.5 text-sm"><span className="truncate pr-3">{p.name}</span><span className={`shrink-0 font-bold ${p.stock === 0 ? 'text-red-600' : 'text-amber-600'}`}>{p.stock === 0 ? 'Sold out' : `${p.stock} left`}</span></div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
+/* ---------------- Products ---------------- */
+type Draft = Omit<Product, 'id' | 'created_at' | 'categories'> & { id?: number }
+const emptyDraft = (): Draft => ({ name: '', slug: '', category_id: null, brand: '', description: '', specs: '', price: 0, old_price: null, condition: 'new', stock: 1, featured: false, active: true, images: [] })
+
+function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose: () => void; onSaved: () => void }) {
+  const { categories } = useStore()
+  const [d, setD] = useState<Draft>(initial)
+  const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [err, setErr] = useState('')
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
+
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return
+    setUploading(true); setErr('')
+    const urls: string[] = []
+    for (const file of Array.from(files).slice(0, 8)) {
+      if (file.size > 5 * 1024 * 1024) { setErr(`${file.name} is larger than 5 MB.`); continue }
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${file.name.split('.').pop()?.toLowerCase() || 'jpg'}`
+      const { error } = await supabase.storage.from('product-images').upload(path, file, { cacheControl: '31536000', contentType: file.type })
+      if (error) { setErr(error.message); continue }
+      urls.push(supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl)
+    }
+    setD((x) => ({ ...x, images: [...x.images, ...urls] }))
+    setUploading(false)
+  }
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true); setErr('')
+    let slug = d.slug || slugify(d.name)
+    if (!d.id) {
+      const { data } = await supabase.from('products').select('slug').like('slug', `${slug}%`)
+      if (data?.some((r) => r.slug === slug)) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`
+    }
+    const row = { ...d, slug, brand: d.brand || null, description: d.description || null, specs: d.specs || null, old_price: d.old_price || null }
+    delete (row as Partial<Draft>).id
+    const { error } = d.id ? await supabase.from('products').update(row).eq('id', d.id) : await supabase.from('products').insert(row)
+    setBusy(false)
+    if (error) return setErr(error.message)
+    onSaved()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="absolute inset-0 bg-navy-950/50" onClick={onClose} />
+      <form onSubmit={save} className="relative flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <h2 className="text-lg font-bold">{d.id ? 'Edit product' : 'New product'}</h2>
+          <button type="button" onClick={onClose} aria-label="Close"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="flex-1 space-y-5 overflow-y-auto p-6">
+          <div>
+            <span className="label">Photos</span>
+            <div className="grid grid-cols-4 gap-3">
+              {d.images.map((src, i) => (
+                <div key={src} className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200 p-1">
+                  <img src={src} alt="" className="h-full w-full object-contain" />
+                  {i === 0 && <span className="absolute left-1 top-1 rounded bg-navy-900 px-1.5 text-[10px] font-bold text-white">Main</span>}
+                  <div className="absolute inset-x-1 bottom-1 hidden gap-1 group-hover:flex">
+                    {i > 0 && <button type="button" onClick={() => set('images', [src, ...d.images.filter((x) => x !== src)])} className="flex-1 rounded bg-white/95 py-1 text-[10px] font-bold shadow">Make main</button>}
+                    <button type="button" onClick={() => set('images', d.images.filter((x) => x !== src))} className="rounded bg-red-500 px-2 py-1 text-white shadow" aria-label="Remove photo"><Trash2 className="h-3 w-3" /></button>
+                  </div>
+                </div>
+              ))}
+              <label className="grid aspect-square cursor-pointer place-items-center rounded-xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-brand-500 hover:text-brand-600">
+                {uploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <span className="flex flex-col items-center gap-1 text-xs font-semibold"><ImagePlus className="h-6 w-6" /> Add photos</span>}
+                <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+              </label>
+            </div>
+          </div>
+          <div><label className="label" htmlFor="p-name">Product name *</label><input id="p-name" required className="input" value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. HP EliteBook 840 G6" /></div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="p-cat">Category</label>
+              <select id="p-cat" className="input" value={d.category_id ?? ''} onChange={(e) => set('category_id', e.target.value ? Number(e.target.value) : null)}>
+                <option value="">— None —</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div><label className="label" htmlFor="p-brand">Brand</label><input id="p-brand" className="input" value={d.brand ?? ''} onChange={(e) => set('brand', e.target.value)} placeholder="HP, Lenovo, Apple…" /></div>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-3">
+            <div><label className="label" htmlFor="p-price">Price (RWF) *</label><input id="p-price" required type="number" min={0} className="input" value={d.price || ''} onChange={(e) => set('price', Number(e.target.value))} /></div>
+            <div><label className="label" htmlFor="p-old">Old price (optional)</label><input id="p-old" type="number" min={0} className="input" value={d.old_price ?? ''} onChange={(e) => set('old_price', e.target.value ? Number(e.target.value) : null)} /></div>
+            <div><label className="label" htmlFor="p-stock">Stock *</label><input id="p-stock" required type="number" min={0} className="input" value={d.stock} onChange={(e) => set('stock', Number(e.target.value))} /></div>
+          </div>
+          <div>
+            <span className="label">Condition</span>
+            <div className="flex flex-wrap gap-2">
+              {(['new', 'refurbished', 'used'] as const).map((c) => (
+                <button type="button" key={c} onClick={() => set('condition', c)} className={`rounded-full border px-4 py-2 text-sm font-semibold ${d.condition === c ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'}`}>{conditionLabel[c]}</button>
+              ))}
+            </div>
+          </div>
+          <div><label className="label" htmlFor="p-desc">Description</label><textarea id="p-desc" className="input min-h-24" value={d.description ?? ''} onChange={(e) => set('description', e.target.value)} /></div>
+          <div><label className="label" htmlFor="p-specs">Specifications — one per line</label><textarea id="p-specs" className="input min-h-32 font-mono text-xs" value={d.specs ?? ''} onChange={(e) => set('specs', e.target.value)} placeholder={'Processor: Intel Core i5\nRAM: 8 GB\nStorage: 256 GB SSD'} /></div>
+          <div className="flex flex-wrap gap-6">
+            <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={d.featured} onChange={(e) => set('featured', e.target.checked)} className="h-4 w-4 accent-brand-600" /> Featured on home page</label>
+            <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={d.active} onChange={(e) => set('active', e.target.checked)} className="h-4 w-4 accent-brand-600" /> Visible on website</label>
+          </div>
+          {err && <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{err}</p>}
+        </div>
+        <div className="flex gap-3 border-t border-slate-200 p-4">
+          <button type="button" onClick={onClose} className="btn-outline flex-1">Cancel</button>
+          <button disabled={busy || uploading} className="btn-primary flex-1">{busy ? 'Saving…' : 'Save product'}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+export function AdminProducts() {
+  const [list, setList] = useState<Product[] | null>(null)
+  const [q, setQ] = useState('')
+  const [editing, setEditing] = useState<Draft | null>(() => (new URLSearchParams(window.location.search).get('new') ? emptyDraft() : null))
+  const load = useCallback(() => {
+    supabase.from('products').select(PRODUCT_SELECT).order('created_at', { ascending: false }).then(({ data }) => setList((data as Product[]) ?? []))
+  }, [])
+  useEffect(load, [load])
+
+  const filtered = useMemo(() => (list ?? []).filter((p) => `${p.name} ${p.brand ?? ''}`.toLowerCase().includes(q.toLowerCase())), [list, q])
+
+  const quick = async (p: Product, patch: Partial<Product>) => {
+    setList((l) => l?.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) ?? null)
+    await supabase.from('products').update(patch).eq('id', p.id)
+  }
+  const remove = async (p: Product) => {
+    if (!confirm(`Delete “${p.name}”? This cannot be undone.`)) return
+    await supabase.from('products').delete().eq('id', p.id)
+    load()
+  }
+
+  return (
+    <>
+      <Title title="Products" text={`${list?.length ?? '…'} products in your catalogue`} action={<button onClick={() => setEditing(emptyDraft())} className="btn-primary"><Plus className="h-4 w-4" /> Add product</button>} />
+      <div className="relative mb-4 max-w-md"><Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" className="input pl-11" /></div>
+      {list === null ? <Loader2 className="h-8 w-8 animate-spin text-brand-600" /> : (
+        <div className="card overflow-x-auto">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+              <tr><th className="px-4 py-3">Product</th><th className="px-4 py-3">Price</th><th className="px-4 py-3">Stock</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((p) => (
+                <tr key={p.id} className="hover:bg-slate-50/60">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white p-1"><ProductImage product={p} /></div>
+                      <div className="min-w-0"><p className="truncate font-semibold">{p.name}</p><p className="text-xs text-slate-500">{[p.brand, p.categories?.name, conditionLabel[p.condition]].filter(Boolean).join(' · ')}{p.images.length === 0 && <span className="ml-1 font-semibold text-amber-600">· no photo</span>}</p></div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 font-semibold">{rwf(p.price)}</td>
+                  <td className="px-4 py-3">
+                    <input type="number" min={0} value={p.stock} onChange={(e) => quick(p, { stock: Math.max(0, Number(e.target.value)) })} className={`w-20 rounded-lg border px-2 py-1.5 ${p.stock === 0 ? 'border-red-300 text-red-600' : 'border-slate-300'}`} aria-label="Stock" />
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex gap-1.5">
+                      <button onClick={() => quick(p, { active: !p.active })} className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${p.active ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-500'}`}>{p.active ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}{p.active ? 'Visible' : 'Hidden'}</button>
+                      <button onClick={() => quick(p, { featured: !p.featured })} className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${p.featured ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-400'}`}><Star className={`h-3 w-3 ${p.featured ? 'fill-amber-500' : ''}`} />Featured</button>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1">
+                      <button onClick={() => setEditing({ ...p })} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-slate-100" aria-label="Edit"><Pencil className="h-4 w-4" /></button>
+                      <button onClick={() => remove(p)} className="grid h-9 w-9 place-items-center rounded-lg text-red-500 hover:bg-red-50" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length === 0 && <p className="flex flex-col items-center gap-2 py-12 text-slate-500"><Package className="h-8 w-8" /> No products found.</p>}
+        </div>
+      )}
+      {editing && <ProductEditor initial={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
+    </>
+  )
+}
+
+/* ---------------- Orders ---------------- */
+export function AdminOrders() {
+  const [list, setList] = useState<Order[] | null>(null)
+  const [filter, setFilter] = useState<'' | Order['status']>('')
+  const [openId, setOpenId] = useState<string | null>(null)
+  useEffect(() => {
+    supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).then(({ data }) => setList((data as Order[]) ?? []))
+  }, [])
+  const setStatus = async (o: Order, status: Order['status']) => {
+    setList((l) => l?.map((x) => (x.id === o.id ? { ...x, status } : x)) ?? null)
+    await supabase.from('orders').update({ status }).eq('id', o.id)
+  }
+  const shown = (list ?? []).filter((o) => !filter || o.status === filter)
+
+  return (
+    <>
+      <Title title="Orders" text="Orders placed on the website. Confirm with the customer, then mark as completed." />
+      <div className="mb-4 flex flex-wrap gap-2">
+        {(['', 'new', 'confirmed', 'completed', 'cancelled'] as const).map((s) => (
+          <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${filter === s ? 'bg-navy-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
+            {s || 'All'} {list && <span className="opacity-60">({(s ? list.filter((o) => o.status === s) : list).length})</span>}
+          </button>
+        ))}
+      </div>
+      {list === null ? <Loader2 className="h-8 w-8 animate-spin text-brand-600" /> : shown.length === 0 ? <div className="card p-12 text-center text-slate-500">No orders here yet.</div> : (
+        <div className="space-y-3">
+          {shown.map((o) => (
+            <div key={o.id} className="card overflow-hidden">
+              <button onClick={() => setOpenId(openId === o.id ? null : o.id)} className="flex w-full flex-wrap items-center gap-x-6 gap-y-2 p-5 text-left">
+                <span className="font-extrabold text-navy-900">{o.order_number}</span>
+                <span className="flex-1 text-sm"><b>{o.customer_name}</b> · {o.phone}<span className="block text-xs text-slate-400">{timeAgo(o.created_at)} · {o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}</span></span>
+                <span className="font-bold">{rwf(o.total)}</span>
+                <span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${STATUS_STYLE[o.status]}`}>{o.status}</span>
+              </button>
+              {openId === o.id && (
+                <div className="grid gap-6 border-t border-slate-100 bg-slate-50/60 p-5 md:grid-cols-2">
+                  <div className="space-y-2 text-sm">
+                    {o.order_items?.map((i) => <div key={i.id} className="flex justify-between"><span>{i.name} × {i.qty}</span><b>{rwf(i.price * i.qty)}</b></div>)}
+                    <div className="flex justify-between border-t border-slate-200 pt-2 font-bold"><span>Total</span><span>{rwf(o.total)}</span></div>
+                  </div>
+                  <div className="space-y-2 text-sm text-slate-600">
+                    {o.email && <p>Email: <a className="text-brand-700" href={`mailto:${o.email}`}>{o.email}</a></p>}
+                    {o.address && <p>Address: {o.address}</p>}
+                    {o.notes && <p>Notes: {o.notes}</p>}
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <a href={waLink(toWa(o.phone), `Hello ${o.customer_name}, this is Loyal Tech about your order ${o.order_number} (${rwf(o.total)}).`)} target="_blank" rel="noreferrer" className="btn-whatsapp !px-4 !py-2"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
+                      <select value={o.status} onChange={(e) => setStatus(o, e.target.value as Order['status'])} className="input !w-auto !py-2">
+                        {(['new', 'confirmed', 'completed', 'cancelled'] as const).map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/* ---------------- Reviews ---------------- */
+export function AdminReviews() {
+  const [list, setList] = useState<(Review & { products: { name: string; slug: string } | null })[] | null>(null)
+  const load = useCallback(() => {
+    supabase.from('reviews').select('*, products(name, slug)').order('approved').order('created_at', { ascending: false }).then(({ data }) => setList((data as never) ?? []))
+  }, [])
+  useEffect(load, [load])
+  const approve = async (id: number, approved: boolean) => { await supabase.from('reviews').update({ approved }).eq('id', id); load() }
+  const remove = async (id: number) => { if (confirm('Delete this review?')) { await supabase.from('reviews').delete().eq('id', id); load() } }
+
+  return (
+    <>
+      <Title title="Reviews" text="Customer reviews appear on the website only after you approve them." />
+      {list === null ? <Loader2 className="h-8 w-8 animate-spin text-brand-600" /> : list.length === 0 ? <div className="card p-12 text-center text-slate-500">No reviews yet.</div> : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {list.map((r) => (
+            <div key={r.id} className={`card p-5 ${!r.approved ? 'border-amber-300 ring-2 ring-amber-50' : ''}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div><p className="font-semibold">{r.name} <span className="text-xs font-normal text-slate-400">· {timeAgo(r.created_at)}</span></p><Stars value={r.rating} size={14} /></div>
+                {!r.approved && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">Pending</span>}
+              </div>
+              {r.products && <Link to={`/product/${r.products.slug}`} target="_blank" className="mt-2 block text-xs font-semibold text-brand-700">{r.products.name}</Link>}
+              {r.comment && <p className="mt-3 text-sm text-slate-600">{r.comment}</p>}
+              <div className="mt-4 flex gap-2">
+                {r.approved ? <button onClick={() => approve(r.id, false)} className="btn-outline !px-3 !py-2 text-xs"><EyeOff className="h-3.5 w-3.5" /> Hide</button>
+                  : <button onClick={() => approve(r.id, true)} className="btn-primary !px-3 !py-2 text-xs"><Check className="h-3.5 w-3.5" /> Approve</button>}
+                <button onClick={() => remove(r.id)} className="btn-outline !px-3 !py-2 text-xs !text-red-600"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/* ---------------- Messages ---------------- */
+type Msg = { id: number; name: string; phone: string | null; email: string | null; subject: string | null; message: string; handled: boolean; created_at: string }
+export function AdminMessages() {
+  const [list, setList] = useState<Msg[] | null>(null)
+  const load = useCallback(() => {
+    supabase.from('contact_messages').select('*').order('handled').order('created_at', { ascending: false }).then(({ data }) => setList((data as Msg[]) ?? []))
+  }, [])
+  useEffect(load, [load])
+  const mark = async (m: Msg) => { await supabase.from('contact_messages').update({ handled: !m.handled }).eq('id', m.id); load() }
+
+  return (
+    <>
+      <Title title="Messages" text="Enquiries sent through the contact page." />
+      {list === null ? <Loader2 className="h-8 w-8 animate-spin text-brand-600" /> : list.length === 0 ? <div className="card p-12 text-center text-slate-500">No messages yet.</div> : (
+        <div className="space-y-3">
+          {list.map((m) => (
+            <div key={m.id} className={`card p-5 ${m.handled ? 'opacity-60' : ''}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold">{m.name} {m.subject && <span className="ml-2 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700">{m.subject}</span>}</p>
+                <span className="text-xs text-slate-400">{timeAgo(m.created_at)}</span>
+              </div>
+              <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{m.message}</p>
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                {m.phone && <a href={waLink(toWa(m.phone), `Hello ${m.name}, this is Loyal Tech replying to your message.`)} target="_blank" rel="noreferrer" className="btn-whatsapp !px-3 !py-2 text-xs"><MessageCircle className="h-3.5 w-3.5" /> {m.phone}</a>}
+                {m.email && <a href={`mailto:${m.email}?subject=Re: ${encodeURIComponent(m.subject ?? 'Your message')}`} className="btn-outline !px-3 !py-2 text-xs">{m.email}</a>}
+                <button onClick={() => mark(m)} className="btn-outline !px-3 !py-2 text-xs"><Check className="h-3.5 w-3.5" /> {m.handled ? 'Mark unread' : 'Mark as handled'}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/* ---------------- Settings ---------------- */
+export function AdminSettings() {
+  const [s, setS] = useState<Settings | null>(null)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => { supabase.from('settings').select('*').eq('id', 1).single().then(({ data }) => setS(data as Settings)) }, [])
+  if (!s) return <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
+  const fields: [keyof Settings, string, string?][] = [
+    ['whatsapp', 'WhatsApp number (international format, digits only)', '250783566715'],
+    ['phone', 'Phone number shown on the website'],
+    ['email', 'Email (receives order & message notifications)'],
+    ['address', 'Shop address'],
+    ['hours', 'Opening hours'],
+    ['instagram', 'Instagram username'],
+    ['announcement', 'Announcement bar (leave empty to hide)'],
+  ]
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    await supabase.from('settings').update({ ...s, announcement: s.announcement || null }).eq('id', 1)
+    setSaved(true); setTimeout(() => setSaved(false), 2500)
+  }
+  return (
+    <>
+      <Title title="Settings" text="Contact details shown across the website." />
+      <form onSubmit={save} className="card max-w-2xl space-y-5 p-6">
+        {fields.map(([k, label, ph]) => (
+          <div key={k}><label className="label" htmlFor={`s-${k}`}>{label}</label><input id={`s-${k}`} className="input" placeholder={ph} value={s[k] ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value })} /></div>
+        ))}
+        <button className="btn-primary">{saved ? <><Check className="h-4 w-4" /> Saved</> : 'Save settings'}</button>
+      </form>
+    </>
+  )
+}

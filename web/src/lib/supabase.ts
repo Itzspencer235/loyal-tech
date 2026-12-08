@@ -1,0 +1,51 @@
+import { createClient } from '@supabase/supabase-js'
+
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string
+const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string
+
+export const supabase = createClient(SUPABASE_URL, KEY)
+
+export type Category = { id: number; name: string; slug: string; icon: string | null; sort: number }
+export type Product = {
+  id: number
+  name: string
+  slug: string
+  category_id: number | null
+  brand: string | null
+  description: string | null
+  specs: string | null
+  price: number
+  old_price: number | null
+  condition: 'new' | 'used' | 'refurbished'
+  stock: number
+  featured: boolean
+  active: boolean
+  images: string[]
+  created_at: string
+  categories?: Pick<Category, 'name' | 'slug'> | null
+}
+export type Review = { id: number; product_id: number; name: string; rating: number; comment: string | null; approved: boolean; created_at: string }
+export type Settings = {
+  whatsapp: string; phone: string; email: string; address: string; hours: string; instagram: string; announcement: string | null
+}
+export type Order = {
+  id: string; order_number: string; customer_name: string; phone: string; email: string | null
+  fulfilment: 'pickup' | 'delivery'; address: string | null; notes: string | null; total: number
+  status: 'new' | 'confirmed' | 'completed' | 'cancelled'; created_at: string
+  order_items?: { id: number; name: string; price: number; qty: number; product_id: number | null }[]
+}
+
+export const PRODUCT_SELECT = '*, categories(name, slug)'
+
+export async function callStorefront<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('storefront', { body })
+  if (error) {
+    let msg = 'Something went wrong. Please try again or contact us on WhatsApp.'
+    try {
+      const ctx = (error as { context?: Response }).context
+      if (ctx) msg = (await ctx.json()).error ?? msg
+    } catch { /* ignore */ }
+    throw new Error(msg)
+  }
+  return data as T
+}

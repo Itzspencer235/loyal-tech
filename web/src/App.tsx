@@ -1,0 +1,52 @@
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { StoreProvider } from './lib/store'
+import Layout from './components/Layout'
+import Home from './pages/Home'
+import Shop from './pages/Shop'
+import ProductPage from './pages/ProductPage'
+import { CartPage, CheckoutPage, OrderSuccessPage, WishlistPage } from './pages/CartPages'
+import { AboutPage, ContactPage, FaqPage, NotFoundPage, ServicesPage } from './pages/InfoPages'
+const AdminShell = lazy(() => import('./pages/admin/AdminShell'))
+const admin = () => import('./pages/admin/AdminPages')
+const AdminDashboard = lazy(() => admin().then((m) => ({ default: m.AdminDashboard })))
+const AdminProducts = lazy(() => admin().then((m) => ({ default: m.AdminProducts })))
+const AdminOrders = lazy(() => admin().then((m) => ({ default: m.AdminOrders })))
+const AdminReviews = lazy(() => admin().then((m) => ({ default: m.AdminReviews })))
+const AdminMessages = lazy(() => admin().then((m) => ({ default: m.AdminMessages })))
+const AdminSettings = lazy(() => admin().then((m) => ({ default: m.AdminSettings })))
+
+export default function App() {
+  return (
+    <StoreProvider>
+      <BrowserRouter>
+        <Suspense fallback={<div className="grid min-h-screen place-items-center"><div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-100 border-t-brand-600" /></div>}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<Home />} />
+            <Route path="shop" element={<Shop />} />
+            <Route path="product/:slug" element={<ProductPage />} />
+            <Route path="cart" element={<CartPage />} />
+            <Route path="checkout" element={<CheckoutPage />} />
+            <Route path="order-success" element={<OrderSuccessPage />} />
+            <Route path="wishlist" element={<WishlistPage />} />
+            <Route path="services" element={<ServicesPage />} />
+            <Route path="about" element={<AboutPage />} />
+            <Route path="faq" element={<FaqPage />} />
+            <Route path="contact" element={<ContactPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+          <Route path="admin" element={<AdminShell />}>
+            <Route index element={<AdminDashboard />} />
+            <Route path="products" element={<AdminProducts />} />
+            <Route path="orders" element={<AdminOrders />} />
+            <Route path="reviews" element={<AdminReviews />} />
+            <Route path="messages" element={<AdminMessages />} />
+            <Route path="settings" element={<AdminSettings />} />
+          </Route>
+        </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </StoreProvider>
+  )
+}

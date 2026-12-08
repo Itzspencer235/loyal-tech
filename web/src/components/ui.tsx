@@ -1,0 +1,140 @@
+import { Link } from 'react-router-dom'
+import {
+  Heart, HardDrive, Laptop, Monitor, Mouse, ShoppingCart, Smartphone, Star, Tv, Wifi, Package, MessageCircle,
+} from 'lucide-react'
+import type { Product } from '../lib/supabase'
+import { useStore } from '../lib/store'
+import { conditionLabel, rwf, waLink } from '../lib/format'
+
+export function Logo({ light = false }: { light?: boolean }) {
+  return (
+    <Link to="/" className="flex items-center gap-2.5" aria-label="Loyal Tech home">
+      <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-navy-900 shadow-md shadow-brand-600/30">
+        <svg viewBox="0 0 64 64" className="h-6 w-6"><path d="M18 14h8v26h18v8H18z" fill="#fff" /><path d="M34 14h14v7H34z" fill="#93c5fd" /></svg>
+      </span>
+      <span className="leading-none">
+        <span className={`block text-lg font-extrabold tracking-wide ${light ? 'text-white' : 'text-navy-900'}`}>LOYAL TECH</span>
+        <span className={`block text-[10px] font-semibold uppercase tracking-[.2em] ${light ? 'text-brand-100/70' : 'text-slate-500'}`}>Computer solutions</span>
+      </span>
+    </Link>
+  )
+}
+
+const ICONS: Record<string, typeof Laptop> = {
+  laptops: Laptop, desktops: Monitor, phones: Smartphone, storage: HardDrive, networking: Wifi, accessories: Mouse, 'tv-streaming': Tv,
+}
+export const categoryIcon = (slug?: string | null) => (slug && ICONS[slug]) || Package
+
+export function ProductImage({ product, className = '' }: { product: Pick<Product, 'images' | 'name'> & { categories?: { slug: string } | null }; className?: string }) {
+  const src = product.images?.[0]
+  if (src) return <img src={src} alt={product.name} loading="lazy" className={`h-full w-full object-contain ${className}`} />
+  const Icon = categoryIcon(product.categories?.slug)
+  return (
+    <div className={`grid h-full w-full place-items-center bg-gradient-to-br from-slate-100 to-brand-50 ${className}`}>
+      <Icon className="h-14 w-14 text-brand-600/40" strokeWidth={1.3} />
+    </div>
+  )
+}
+
+export function Stars({ value, size = 16 }: { value: number; size?: number }) {
+  return (
+    <span className="inline-flex" aria-label={`${value} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Star key={i} style={{ width: size, height: size }} className={i <= Math.round(value) ? 'fill-gold-400 text-gold-400' : 'fill-slate-200 text-slate-200'} />
+      ))}
+    </span>
+  )
+}
+
+export function ProductCard({ p, rating }: { p: Product; rating?: { avg_rating: number; review_count: number } }) {
+  const { addToCart, toggleWish, inWishlist, settings } = useStore()
+  const wished = inWishlist(p.id)
+  const discount = p.old_price && p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0
+  return (
+    <div className="group card flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-xl hover:shadow-slate-200/70">
+      <div className="relative aspect-[4/3] overflow-hidden bg-white">
+        <Link to={`/product/${p.slug}`} className="block h-full p-3 sm:p-4">
+          <ProductImage product={p} className="transition duration-500 group-hover:scale-105" />
+        </Link>
+        <div className="absolute left-2 top-2 flex flex-col items-start gap-1.5 sm:left-3 sm:top-3">
+          {discount > 0 && <span className="rounded-full bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white">-{discount}%</span>}
+          {p.condition !== 'new' && <span className="rounded-full bg-navy-900/90 px-2.5 py-1 text-[11px] font-semibold text-white">{conditionLabel[p.condition]}</span>}
+        </div>
+        <button
+          onClick={() => toggleWish(p)}
+          aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
+          className={`absolute right-2 top-2 grid h-8 w-8 sm:right-3 sm:top-3 sm:h-9 sm:w-9 place-items-center rounded-full border bg-white/95 shadow-sm transition ${wished ? 'border-red-200 text-red-500' : 'border-slate-200 text-slate-500 hover:text-red-500'}`}
+        >
+          <Heart className={`h-4 w-4 ${wished ? 'fill-red-500' : ''}`} />
+        </button>
+      </div>
+      <div className="flex flex-1 flex-col gap-1.5 border-t border-slate-100 p-3 sm:gap-2 sm:p-4">
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <span className="font-medium uppercase tracking-wide">{p.brand ?? p.categories?.name ?? ''}</span>
+          {rating && rating.review_count > 0 && (
+            <span className="flex items-center gap-1"><Stars value={rating.avg_rating} size={12} /> ({rating.review_count})</span>
+          )}
+        </div>
+        <Link to={`/product/${p.slug}`} className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 sm:text-base hover:text-brand-700">{p.name}</Link>
+        <div className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-1">
+          <span className="text-base font-extrabold text-navy-900 sm:text-lg">{rwf(p.price)}</span>
+          {discount > 0 && <span className="text-xs text-slate-400 line-through">{rwf(p.old_price!)}</span>}
+        </div>
+        <div className="flex gap-2">
+          <button disabled={p.stock < 1} onClick={() => addToCart(p)} className="btn-dark flex-1 !gap-1.5 !px-2 !py-2.5 !text-xs sm:!px-3 sm:!text-sm">
+            <ShoppingCart className="h-4 w-4" /> {p.stock < 1 ? 'Sold out' : <><span className="sm:hidden">Add</span><span className="hidden sm:inline">Add to cart</span></>}
+          </button>
+          <a
+            href={waLink(settings.whatsapp, `Hello Loyal Tech, is the ${p.name} (${rwf(p.price)}) available?`)}
+            target="_blank" rel="noreferrer" aria-label="Ask on WhatsApp"
+            className="grid w-10 shrink-0 place-items-center rounded-xl bg-[#25D366]/10 sm:w-11 text-[#128C7E] transition hover:bg-[#25D366] hover:text-white"
+          >
+            <MessageCircle className="h-5 w-5" />
+          </a>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function ProductSkeleton() {
+  return (
+    <div className="card animate-pulse overflow-hidden">
+      <div className="aspect-[4/3] bg-slate-100" />
+      <div className="space-y-3 p-4"><div className="h-3 w-1/3 rounded bg-slate-100" /><div className="h-4 w-4/5 rounded bg-slate-100" /><div className="h-5 w-1/2 rounded bg-slate-100" /><div className="h-10 rounded-xl bg-slate-100" /></div>
+    </div>
+  )
+}
+
+export function PageHeader({ eyebrow, title, text }: { eyebrow: string; title: string; text?: string }) {
+  return (
+    <section className="relative overflow-hidden bg-navy-900 text-white">
+      <div className="hero-grid absolute inset-0" />
+      <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-600/30 blur-3xl" />
+      <div className="container-x relative py-14 sm:py-20">
+        <p className="text-xs font-bold uppercase tracking-[.2em] text-brand-500">{eyebrow}</p>
+        <h1 className="mt-3 max-w-2xl text-3xl font-extrabold tracking-tight sm:text-5xl">{title}</h1>
+        {text && <p className="mt-4 max-w-2xl text-base text-slate-300 sm:text-lg">{text}</p>}
+      </div>
+    </section>
+  )
+}
+
+export function Empty({ icon: Icon, title, text, action }: { icon: typeof Laptop; title: string; text: string; action?: React.ReactNode }) {
+  return (
+    <div className="card mx-auto flex max-w-lg flex-col items-center px-6 py-14 text-center">
+      <span className="grid h-16 w-16 place-items-center rounded-2xl bg-brand-50 text-brand-600"><Icon className="h-8 w-8" /></span>
+      <h2 className="mt-5 text-xl font-bold">{title}</h2>
+      <p className="mt-2 text-slate-500">{text}</p>
+      {action && <div className="mt-6">{action}</div>}
+    </div>
+  )
+}
+
+export function Instagram({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="2" y="2" width="20" height="20" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
+    </svg>
+  )
+}

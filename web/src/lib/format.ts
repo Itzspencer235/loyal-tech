@@ -1,0 +1,18 @@
+export const rwf = (n: number) => `${Math.round(n).toLocaleString('en-US')} RWF`
+
+export const waLink = (number: string, text: string) =>
+  `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`
+
+export const slugify = (s: string) =>
+  s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-')
+
+export const conditionLabel = { new: 'Brand new', used: 'Used – good', refurbished: 'Refurbished' } as const
+
+export const timeAgo = (iso: string) => {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  if (s < 86400 * 30) return `${Math.floor(s / 86400)} days ago`
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
