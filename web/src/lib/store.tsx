@@ -13,7 +13,7 @@ const DEFAULT_SETTINGS: Settings = {
   address: 'Behind BK Headquarters, Kigali, Rwanda',
   hours: 'Mon – Sat: 8:00 – 20:00 · Sun: 10:00 – 18:00',
   instagram: 'loyal_technology___',
-  announcement: 'Delivery available across Kigali · Order online or on WhatsApp',
+  announcement: '',
 }
 
 type Store = {
