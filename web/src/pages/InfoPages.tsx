@@ -8,7 +8,7 @@ import { useStore } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { waLink } from '../lib/format'
 import { callStorefront, IS_DEMO } from '../lib/supabase'
-import { Empty, Instagram, PageHeader, asset } from '../components/ui'
+import { Empty, Instagram, PageHeader } from '../components/ui'
 import { Reveal } from '../components/Motion'
 
 const SERVICES = [
@@ -84,9 +84,7 @@ export function AboutPage() {
   return (
     <>
       <PageHeader art="laptop" eyebrow="About Loyal Tech" title="Your trusted computer partner in Rwanda" text="We help students, professionals and businesses get the right technology at the right price — and keep it running." />
-      <section className="container-x -mt-8 relative">
-        <Reveal from="zoom"><div className="card overflow-hidden p-4 sm:p-8"><img src={asset('banner.webp')} alt="Loyal Tech — any brand of computer available here" className="mx-auto w-full max-w-4xl" /></div></Reveal>
-      </section>
+
       <section className="container-x grid items-center gap-12 py-16 lg:grid-cols-2">
         <div>
           <p className="eyebrow">Our story</p>

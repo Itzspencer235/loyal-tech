@@ -37,6 +37,14 @@ export type Order = {
   order_items?: { id: number; name: string; price: number; qty: number; product_id: number | null }[]
 }
 
+export type Profile = { id: string; full_name: string | null; phone: string | null; email: string | null }
+export type ProductRequest = {
+  id: string; request_number: string; user_id: string | null; name: string; phone: string; email: string | null
+  item: string; details: string | null; budget: number | null; condition: string | null; photos: string[]
+  ai_summary: string | null; status: 'new' | 'sourcing' | 'quoted' | 'done' | 'declined'; quote_price: number | null
+  admin_note: string | null; created_at: string
+}
+
 export const PRODUCT_SELECT = '*, categories(name, slug)'
 
 export async function callStorefront<T>(body: Record<string, unknown>): Promise<T> {

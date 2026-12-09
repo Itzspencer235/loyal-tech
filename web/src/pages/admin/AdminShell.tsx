@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
-import { ExternalLink, Inbox, LayoutDashboard, LogOut, Menu, Package, Settings, ShieldAlert, ShoppingBag, Star, X } from 'lucide-react'
+import { ExternalLink, Inbox, PackageSearch, LayoutDashboard, LogOut, Menu, Package, Settings, ShieldAlert, ShoppingBag, Star, X } from 'lucide-react'
 import { IS_DEMO, supabase } from '../../lib/supabase'
 import { Logo } from '../../components/ui'
 
@@ -50,6 +50,7 @@ const NAV = [
   { to: '/admin', end: true, icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/admin/products', icon: Package, label: 'Products' },
   { to: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
+  { to: '/admin/requests', icon: PackageSearch, label: 'Requests' },
   { to: '/admin/reviews', icon: Star, label: 'Reviews' },
   { to: '/admin/messages', icon: Inbox, label: 'Messages' },
   { to: '/admin/settings', icon: Settings, label: 'Settings' },

@@ -9,6 +9,8 @@ import Home from './pages/Home'
 import Shop from './pages/Shop'
 import ProductPage from './pages/ProductPage'
 import { CartPage, CheckoutPage, OrderSuccessPage, WishlistPage } from './pages/CartPages'
+import RequestPage from './pages/RequestPage'
+import AccountPage from './pages/Account'
 import { AboutPage, ContactPage, FaqPage, NotFoundPage, ServicesPage } from './pages/InfoPages'
 const AdminShell = lazy(() => import('./pages/admin/AdminShell'))
 const admin = () => import('./pages/admin/AdminPages')
@@ -17,6 +19,7 @@ const AdminProducts = lazy(() => admin().then((m) => ({ default: m.AdminProducts
 const AdminOrders = lazy(() => admin().then((m) => ({ default: m.AdminOrders })))
 const AdminReviews = lazy(() => admin().then((m) => ({ default: m.AdminReviews })))
 const AdminMessages = lazy(() => admin().then((m) => ({ default: m.AdminMessages })))
+const AdminRequests = lazy(() => admin().then((m) => ({ default: m.AdminRequests })))
 const AdminSettings = lazy(() => admin().then((m) => ({ default: m.AdminSettings })))
 
 export default function App() {
@@ -37,6 +40,8 @@ export default function App() {
             <Route path="about" element={<AboutPage />} />
             <Route path="faq" element={<FaqPage />} />
             <Route path="contact" element={<ContactPage />} />
+            <Route path="request" element={<RequestPage />} />
+            <Route path="account" element={<AccountPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="admin" element={<AdminShell />}>
@@ -44,6 +49,7 @@ export default function App() {
             <Route path="products" element={<AdminProducts />} />
             <Route path="orders" element={<AdminOrders />} />
             <Route path="reviews" element={<AdminReviews />} />
+            <Route path="requests" element={<AdminRequests />} />
             <Route path="messages" element={<AdminMessages />} />
             <Route path="settings" element={<AdminSettings />} />
           </Route>

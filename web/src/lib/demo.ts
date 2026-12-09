@@ -27,7 +27,7 @@ const products = [
 ]
 
 const orders: any[] = [
-  { id: 'o2', order_number: 'LT-1002', customer_name: 'Sample customer A', phone: '0788 000 001', email: null, fulfilment: 'delivery', address: 'Kicukiro, near the market', notes: null, total: 710000, status: 'new', created_at: ago(2) },
+  { id: 'o2', user_id: 'demo-user', order_number: 'LT-1002', customer_name: 'Sample customer A', phone: '0788 000 001', email: null, fulfilment: 'delivery', address: 'Kicukiro, near the market', notes: null, total: 710000, status: 'new', created_at: ago(2) },
   { id: 'o1', order_number: 'LT-1001', customer_name: 'Sample customer B', phone: '0788 000 002', email: null, fulfilment: 'pickup', address: null, notes: 'Will come on Saturday', total: 45000, status: 'completed', created_at: ago(30) },
 ]
 const order_items: any[] = [
@@ -42,12 +42,16 @@ const reviews: any[] = [
 const contact_messages: any[] = [
   { id: 1, name: 'Sample visitor', phone: '0788 000 003', email: null, subject: 'Repair request', message: 'Demo message: my laptop screen is cracked, how much to replace it?', handled: false, created_at: ago(1) },
 ]
+const profiles: any[] = [{ id: 'demo-user', full_name: 'Demo customer', phone: '0788 000 009', email: 'demo@loyaltech.rw' }]
+const product_requests: any[] = [
+  { id: 'r1', request_number: 'RQ-20417', user_id: 'demo-user', name: 'Sample customer C', phone: '0788 000 004', email: null, item: 'MacBook Air M2, 8 GB / 256 GB', details: 'Demo request: silver or space grey, for university.', budget: 1100000, condition: 'refurbished', photos: [], ai_summary: null, status: 'new', quote_price: null, admin_note: null, created_at: ago(3) },
+]
 const settings = [{
   id: 1, whatsapp: '250783566715', phone: '0783 566 715', email: 'kwizerayvesmelody@gmail.com', address: 'Behind BK Headquarters, Kigali, Rwanda',
   hours: 'Mon – Sat: 8:00 – 20:00 · Sun: 10:00 – 18:00', instagram: 'loyal_technology___', announcement: 'Demo preview with sample products · Delivery available across Kigali',
 }]
 
-const tables: Record<string, any[]> = { categories, products, orders, order_items, reviews, contact_messages, settings }
+const tables: Record<string, any[]> = { categories, products, orders, order_items, reviews, contact_messages, settings, profiles, product_requests }
 let seq = 100
 
 function withRelations(table: string, row: any) {
@@ -83,6 +87,7 @@ class Query implements PromiseLike<any> {
   select(_cols?: string, opts?: { count?: string; head?: boolean }) { if (opts?.head) this.head = true; if (opts?.count) this.countOpt = true; return this }
   insert(v: any) { this.mode = 'insert'; this.payload = v; return this }
   update(v: any) { this.mode = 'update'; this.payload = v; return this }
+  upsert(v: any) { const rows = tables[this.table] ?? []; const ex = rows.find((r) => r.id === v.id); if (ex) Object.assign(ex, v); else rows.push({ ...v }); this.mode = 'select'; this.filters.push(() => false); return this }
   delete() { this.mode = 'delete'; return this }
   eq(k: string, v: any) { this.filters.push((r) => r[k] === v); return this }
   neq(k: string, v: any) { this.filters.push((r) => r[k] !== v); return this }
@@ -119,7 +124,7 @@ class Query implements PromiseLike<any> {
 ;(Query.prototype as any).single = Query.prototype.singleRow
 
 const blobs: Record<string, string> = {}
-const session = { user: { email: 'demo@loyaltech.rw' } }
+const session = { user: { id: 'demo-user', email: 'demo@loyaltech.rw' }, access_token: 'demo' }
 
 export const demoClient: any = {
   from: (t: string) => new Query(t),
@@ -130,22 +135,43 @@ export const demoClient: any = {
     signOut: async () => ({ error: null }),
     signInWithOtp: async () => ({ error: null }),
     signInWithPassword: async () => ({ error: null }),
+    signInWithOAuth: async () => ({ error: { message: 'Demo' } }),
+    verifyOtp: async () => ({ error: null }),
   },
   storage: {
     from: () => ({
       upload: async (path: string, file: File) => { blobs[path] = URL.createObjectURL(file); return { error: null } },
       getPublicUrl: (path: string) => ({ data: { publicUrl: blobs[path] ?? '' } }),
+      createSignedUrl: async (path: string) => ({ data: { signedUrl: blobs[path] ?? '' }, error: null }),
     }),
   },
   functions: {
     invoke: async (_name: string, { body }: { body: any }) => {
       await new Promise((r) => setTimeout(r, 400))
+      if (body.action === 'identify') return { data: { item: 'Laptop (demo reading)', category: 'laptop', details: 'Demo preview: on the live site Gemini reads the photo and fills in the brand, model and visible specs.' }, error: null }
+      if (body.action === 'request') {
+        const request_number = `RQ-${Math.floor(10000 + Math.random() * 90000)}`
+        product_requests.unshift({ id: 'r' + ++seq, request_number, user_id: 'demo-user', name: body.name, phone: body.phone, email: body.email || null, item: body.item || 'See photo', details: body.details || null, budget: Number(body.budget) || null, condition: body.condition, photos: body.photos ?? [], ai_summary: body.ai_summary || null, status: 'new', quote_price: null, admin_note: null, created_at: new Date().toISOString() })
+        return { data: { ok: true, request_number }, error: null }
+      }
+      if (body.action === 'assistant') {
+        const q = String(body.messages[body.messages.length - 1].text).toLowerCase()
+        const budget = Number((q.match(/(\d[\d,. ]{2,})/)?.[1] ?? '').replace(/[^\d]/g, '')) || Infinity
+        const want = q.includes('screen') && q.includes('repair') ? 'repair' : q.match(/internet|wifi|wi-fi|router|cable/) ? 'networking' : q.match(/slow|upgrade|ssd|storage/) ? 'storage' : q.match(/mouse|keyboard|charger/) ? 'accessories' : q.match(/monitor|screen/) ? 'desktops' : q.match(/tv/) ? 'tv-streaming' : 'laptops'
+        if (want === 'repair') return { data: { reply: 'Yes — we repair and replace screens for all major laptop brands. Send us the model on WhatsApp or book on the Repairs page for a quote. (Demo answer — the live site uses Gemini.)', product_ids: [] }, error: null }
+        const cat = categories.find((c) => c.slug === want)
+        const fits = products.filter((p) => p.category_id === cat?.id && p.price <= budget && p.stock > 0).sort((a, b) => a.price - b.price).slice(0, 3)
+        const reply = fits.length
+          ? `Here ${fits.length === 1 ? 'is a good option' : 'are good options'} from our shop${budget !== Infinity ? ` within ${budget.toLocaleString('en-US')} RWF` : ''}. Tap one to see details, or ask on WhatsApp. (Demo answer — the live site uses Gemini.)`
+          : 'Nothing in stock matches that yet — send us a request with a photo and your budget and we will find it. (Demo answer — the live site uses Gemini.)'
+        return { data: { reply, product_ids: fits.map((p) => p.id) }, error: null }
+      }
       if (body.action === 'contact') { contact_messages.unshift({ id: ++seq, ...body, handled: false, created_at: new Date().toISOString() }); return { data: { ok: true }, error: null } }
       const lines = body.items.map((i: any) => { const p = products.find((x) => x.id === i.product_id)!; return { product_id: p.id, name: p.name, price: p.price, qty: i.qty } })
       const total = lines.reduce((s: number, l: any) => s + l.price * l.qty, 0)
       const id = 'o' + ++seq
       const order_number = `LT-${1000 + orders.length + 1}`
-      orders.unshift({ id, order_number, customer_name: body.customer.name, phone: body.customer.phone, email: body.customer.email || null, fulfilment: body.customer.fulfilment, address: body.customer.address || null, notes: body.customer.notes || null, total, status: 'new', created_at: new Date().toISOString() })
+      orders.unshift({ id, user_id: 'demo-user', order_number, customer_name: body.customer.name, phone: body.customer.phone, email: body.customer.email || null, fulfilment: body.customer.fulfilment, address: body.customer.address || null, notes: body.customer.notes || null, total, status: 'new', created_at: new Date().toISOString() })
       lines.forEach((l: any) => order_items.push({ id: ++seq, order_id: id, ...l }))
       return { data: { order_number, total, items: lines }, error: null }
     },

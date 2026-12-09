@@ -12,82 +12,71 @@ import { Reveal, ease, useScrollY, useSectionProgress } from '../components/Moti
 const BRANDS = ['HP', 'Lenovo', 'Dell', 'Apple', 'Acer', 'Samsung', 'Asus', 'Toshiba', 'Sony', 'Fujitsu', 'Microsoft', 'MSI']
 
 function Hero() {
-  const { settings } = useStore()
   const y = useScrollY()
   const par = (k: number) => ({ transform: `translate3d(0, ${y * k}px, 0)` })
   return (
-    <section className="relative overflow-hidden bg-navy-950 text-white">
-      <div className="hero-grid absolute inset-0" />
-      <div className="absolute -left-40 top-0 h-[36rem] w-[36rem] rounded-full bg-brand-600/30 blur-[120px]" />
-      <div className="absolute right-0 top-40 h-[28rem] w-[28rem] rounded-full bg-cyan-400/15 blur-[120px]" />
-      <div className="container-x relative grid min-h-[calc(100svh-120px)] items-center gap-10 py-14 lg:grid-cols-[1fr_1.15fr] lg:py-10">
-        <div style={par(-0.12)}>
+    <section className="relative overflow-hidden bg-[#f7faff]">
+      {/* Soft light background with swooshes taken from the logo ring */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_70%_at_75%_40%,#dbe8ff_0%,rgba(219,232,255,0)_70%),radial-gradient(ellipse_50%_50%_at_10%_90%,#e0f7ff_0%,rgba(224,247,255,0)_70%)]" />
+      <svg className="pointer-events-none absolute -right-40 top-6 h-[44rem] w-[64rem] max-w-none opacity-90" viewBox="0 0 1000 700" fill="none" aria-hidden="true" style={par(0.08)}>
+        <defs>
+          <linearGradient id="hs1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#1d5cf0" stopOpacity="0" /><stop offset=".45" stopColor="#1d5cf0" stopOpacity=".55" /><stop offset="1" stopColor="#94a3b8" stopOpacity=".5" /></linearGradient>
+          <linearGradient id="hs2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#22d3ee" stopOpacity="0" /><stop offset=".6" stopColor="#22d3ee" stopOpacity=".45" /><stop offset="1" stopColor="#1d5cf0" stopOpacity="0" /></linearGradient>
+        </defs>
+        <ellipse cx="520" cy="360" rx="440" ry="210" transform="rotate(-14 520 360)" stroke="url(#hs1)" strokeWidth="14" strokeLinecap="round" strokeDasharray="1700 1200" />
+        <ellipse cx="540" cy="370" rx="500" ry="260" transform="rotate(-14 540 370)" stroke="url(#hs2)" strokeWidth="3" />
+        <g stroke="#1d5cf0" strokeOpacity=".35" strokeWidth="2">
+          <path d="M120 600 H260 L300 560 H420" /><circle cx="426" cy="560" r="6" fill="#fff" />
+          <path d="M860 120 H760 L730 150 H640" /><circle cx="634" cy="150" r="6" fill="#fff" />
+        </g>
+      </svg>
+      <div className="container-x relative grid min-h-[calc(100svh-150px)] items-center gap-10 py-14 lg:grid-cols-[1fr_1.1fr] lg:py-10">
+        <div style={par(-0.08)}>
           <Reveal>
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-semibold text-brand-100 backdrop-blur">
-              <BadgeCheck className="h-4 w-4 text-brand-400" /> Rwanda computer solutions · Kigali
+            <span className="inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white px-4 py-1.5 text-xs font-semibold text-brand-700 shadow-sm">
+              <BadgeCheck className="h-4 w-4" /> Rwanda computer solutions · Kigali
             </span>
           </Reveal>
           <Reveal delay={100}>
-            <h1 className="mt-6 text-[2.6rem] font-bold leading-[1.02] sm:text-6xl xl:text-7xl">
-              Any brand of computer.
-              <span className="glow-text block">Available here.</span>
+            <h1 className="mt-6 text-[2.6rem] font-bold leading-[1.04] text-navy-900 sm:text-6xl xl:text-[4.2rem]">
+              Your trusted
+              <span className="block bg-gradient-to-r from-brand-600 to-cyan-500 bg-clip-text text-transparent">computer shop</span>
+              in Kigali.
             </h1>
           </Reveal>
           <Reveal delay={200}>
-            <p className="mt-6 max-w-lg text-lg leading-relaxed text-slate-300">
+            <p className="mt-6 max-w-lg text-lg leading-relaxed text-slate-600">
               Laptops, desktops, monitors, keyboards, storage and networking from every major brand — genuine, tested and ready, with expert repairs when you need them.
             </p>
           </Reveal>
           <Reveal delay={300} className="mt-9 flex flex-wrap gap-3">
             <Link to="/shop" className="btn-primary !px-8 !py-4 text-base">Shop now <ArrowRight className="h-4 w-4" /></Link>
-            <a href={waLink(settings.whatsapp, 'Hello Loyal Tech, I am looking for a computer.')} target="_blank" rel="noreferrer" className="btn-ghost !px-8 !py-4 text-base">
-              <MessageCircle className="h-5 w-5 text-[#25D366]" /> Chat on WhatsApp
-            </a>
+            <Link to="/request" className="btn-outline !px-8 !py-4 text-base">Request a product</Link>
           </Reveal>
-          <Reveal delay={400} className="mt-10 grid max-w-lg grid-cols-3 gap-3">
-            {[{ i: ShieldCheck, t: 'Genuine' }, { i: Truck, t: 'Kigali delivery' }, { i: Wrench, t: 'Expert repairs' }].map(({ i: I, t }) => (
-              <div key={t} className="rounded-2xl border border-white/10 bg-white/[.04] p-3 text-center backdrop-blur">
-                <I className="mx-auto h-5 w-5 text-brand-400" />
-                <p className="mt-1.5 text-xs font-semibold text-slate-200 sm:text-sm">{t}</p>
-              </div>
+          <Reveal delay={400} className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-medium text-slate-600">
+            {[{ i: ShieldCheck, t: 'Genuine products' }, { i: Truck, t: 'Kigali delivery' }, { i: Wrench, t: 'Expert repairs' }].map(({ i: I, t }) => (
+              <span key={t} className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-full bg-white text-brand-600 shadow-sm"><I className="h-4 w-4" /></span>{t}</span>
             ))}
           </Reveal>
         </div>
 
-        {/* Desk scene */}
-        <Reveal from="zoom" delay={150} className="relative mx-auto aspect-[5/4] w-full max-w-[640px]">
-          <div className="absolute inset-x-[6%] bottom-[8%] h-[12%] rounded-[50%] bg-brand-500/30 blur-3xl" />
-          <div className="absolute left-[16%] top-[2%] w-[72%]" style={par(0.05)}>
-            <MonitorArt className="float-slow w-full drop-shadow-[0_40px_60px_rgba(29,92,240,.45)]" />
+        <Reveal from="zoom" delay={150} className="relative mx-auto w-full max-w-[680px]">
+          <div style={par(0.04)}>
+            <img src={asset('banner.webp')} alt="Loyal Tech — any brand of computer available here: HP, Apple, Acer, Samsung, Lenovo, Toshiba, Dell" className="float-slow relative w-full drop-shadow-[0_24px_40px_rgba(29,92,240,.18)]" />
           </div>
-          <div className="absolute right-[0%] top-[14%] w-[22%]" style={par(0.09)}>
-            <TowerArt className="w-full drop-shadow-[0_30px_40px_rgba(34,211,238,.3)]" />
+          <div className="float-mid absolute -left-6 top-[2%] hidden rounded-2xl border border-white bg-white/80 px-4 py-3 shadow-xl shadow-brand-600/10 backdrop-blur sm:block" style={par(-0.12)}>
+            <p className="flex items-center gap-2 text-sm font-semibold text-navy-900"><span className="h-2 w-2 rounded-full bg-green-500" /> In stock & tested</p>
           </div>
-          <div className="absolute bottom-[10%] left-[0%] w-[48%]" style={par(-0.06)}>
-            <LaptopArt className="float-mid w-full drop-shadow-[0_30px_40px_rgba(0,0,0,.5)]" />
-          </div>
-          <div className="absolute bottom-[3%] left-[34%] w-[50%]" style={par(-0.1)}>
-            <KeyboardArt className="w-full drop-shadow-[0_20px_30px_rgba(0,0,0,.5)]" />
-          </div>
-          <div className="absolute bottom-[4%] right-[4%] w-[10%]" style={par(-0.14)}>
-            <MouseArt className="w-full" />
-          </div>
-          <div className="float-mid absolute left-[2%] top-[18%] rounded-2xl border border-white/10 bg-white/10 px-4 py-3 shadow-2xl backdrop-blur-md" style={par(-0.18)}>
-            <p className="text-[11px] font-medium text-slate-300">All major brands</p>
-            <p className="font-display text-sm font-bold">HP · Lenovo · Dell · Apple</p>
-          </div>
-          <div className="float-slow absolute right-[18%] top-[66%] hidden rounded-2xl border border-white/10 bg-white/10 px-4 py-3 shadow-2xl backdrop-blur-md sm:block" style={par(-0.22)}>
-            <p className="flex items-center gap-2 text-sm font-semibold"><span className="h-2 w-2 rounded-full bg-green-400" /> In stock & tested</p>
-          </div>
+
         </Reveal>
       </div>
 
-      {/* Brand marquee */}
-      <div className="relative border-y border-white/10 bg-white/[.03] py-5">
+      {/* Brand strip */}
+      <div className="relative border-y border-slate-200/80 bg-white/70 py-5 backdrop-blur">
         <div className="flex overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_10%,#000_90%,transparent)]">
           <div className="marquee flex shrink-0 gap-14 pr-14">
             {[...BRANDS, ...BRANDS].map((b, i) => (
-              <span key={i} className="font-display text-2xl font-bold tracking-tight text-white/35 transition hover:text-white">{b}</span>
+              <span key={i} className="font-display text-2xl font-bold tracking-tight text-slate-300 transition hover:text-navy-900">{b}</span>
             ))}
           </div>
         </div>
@@ -241,18 +230,6 @@ function Services() {
   )
 }
 
-function BrandBoard() {
-  return (
-    <section className="container-x py-10">
-      <Reveal from="zoom">
-        <div className="card overflow-hidden p-4 sm:p-8">
-          <img src={asset('banner.webp')} alt="Loyal Tech — any brand of computer available here: HP, Apple, Acer, Samsung, Lenovo, Toshiba, Dell" className="mx-auto w-full max-w-4xl" loading="lazy" />
-        </div>
-      </Reveal>
-    </section>
-  )
-}
-
 function WhyUs() {
   const items = [
     { i: ShieldCheck, t: 'Genuine & tested', d: 'Every device is checked by our technicians before it leaves the shop.' },
@@ -326,7 +303,6 @@ export default function Home() {
       <SetupBuilder />
       <Services />
       <ProductRow eyebrow="Just in" title="New arrivals" items={latest} ratings={ratings} />
-      <BrandBoard />
       <WhyUs />
       <Cta />
     </>

@@ -2,9 +2,14 @@
 // Actions:
 //   POST { action: "place_order", customer: {...}, items: [{ product_id, qty }] }
 //   POST { action: "contact", name, phone, email, subject, message }
+//   POST { action: "request", name, phone, email, item, details, budget, condition, photos: ["uploads/..."] }
+//   POST { action: "identify", photo: "uploads/..." }            -> Gemini describes the item in a photo
+//   POST { action: "assistant", messages: [{ role, text }] }     -> Gemini shopping assistant over the catalog
 // Emails go out through Brevo when BREVO_API_KEY and BREVO_SENDER_EMAIL secrets are set.
+// AI features need the GEMINI_API_KEY secret (optional GEMINI_MODEL, default gemini-3.5-flash-lite).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -21,6 +26,121 @@ const rwf = (n: number) => `${n.toLocaleString("en-US")} RWF`;
 const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const clean = (s: unknown, max = 300) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+
+async function userIdFrom(req: Request): Promise<string | null> {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token || !token.startsWith("ey")) return null;
+  const { data } = await db.auth.getUser(token);
+  return data.user?.id ?? null;
+}
+
+async function gemini(parts: unknown[], system: string, history: unknown[] = []) {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw new Error("AI_NOT_CONFIGURED");
+  const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [...history, { role: "user", parts }],
+      generationConfig: { responseMimeType: "application/json" },
+    }),
+  });
+  if (!res.ok) { console.error("Gemini error", res.status, await res.text()); throw new Error("AI_FAILED"); }
+  const data = await res.json();
+  const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+  try { return JSON.parse(text); } catch { return { reply: text }; }
+}
+
+const validPhoto = (p: unknown) => typeof p === "string" && /^uploads\/[A-Za-z0-9._-]{1,120}$/.test(p);
+
+async function photoPart(path: string) {
+  const { data, error } = await db.storage.from("request-photos").download(path);
+  if (error || !data) throw new Error("PHOTO_NOT_FOUND");
+  if (data.size > 5 * 1024 * 1024) throw new Error("PHOTO_TOO_LARGE");
+  return { inlineData: { mimeType: data.type || "image/jpeg", data: encodeBase64(new Uint8Array(await data.arrayBuffer())) } };
+}
+
+const IDENTIFY_PROMPT = `You help a computer and electronics shop in Kigali, Rwanda understand what a customer wants from a photo.
+Look at the photo and answer in JSON: {"item": short product name with brand and model if visible, "category": one of laptop|desktop|monitor|phone|tablet|storage|networking|accessory|tv|other, "details": one or two sentences listing visible specs, colour, condition or model numbers. Do not guess prices.}
+If the photo shows no device, set item to "Unclear photo" and explain briefly in details.`;
+
+async function identify(body: any) {
+  if (!validPhoto(body?.photo)) return json({ error: "Invalid photo." }, 400);
+  try {
+    const out = await gemini([{ text: "What product is this?" }, await photoPart(body.photo)], IDENTIFY_PROMPT);
+    return json({ item: String(out.item ?? "").slice(0, 120), category: String(out.category ?? ""), details: String(out.details ?? "").slice(0, 600) });
+  } catch (e) {
+    const m = (e as Error).message;
+    return json({ error: m === "AI_NOT_CONFIGURED" ? "AI is not switched on yet." : "Could not read the photo. Please describe it instead." }, m === "AI_NOT_CONFIGURED" ? 503 : 502);
+  }
+}
+
+async function assistant(body: any) {
+  const msgs = (Array.isArray(body?.messages) ? body.messages : []).slice(-10)
+    .map((m: any) => ({ role: m?.role === "assistant" ? "model" : "user", text: clean(m?.text, 800) }))
+    .filter((m: any) => m.text);
+  if (!msgs.length || msgs[msgs.length - 1].role !== "user") return json({ error: "Ask a question." }, 400);
+  const { data: products } = await db.from("products")
+    .select("id,name,brand,price,old_price,condition,stock,specs,categories(name)").eq("active", true).limit(300);
+  const s = await getSettings();
+  const catalog = (products ?? []).map((p: any) =>
+    `#${p.id} | ${p.name} | ${p.brand ?? "-"} | ${p.categories?.name ?? "-"} | ${p.price} RWF | ${p.condition} | ${p.stock > 0 ? "in stock" : "sold out"} | ${(p.specs ?? "").replace(/\n/g, "; ").slice(0, 160)}`).join("\n");
+  const system = `You are the friendly shopping assistant of Loyal Tech, a computer shop in Kigali, Rwanda (WhatsApp ${s.phone}).
+Help customers choose laptops, desktops, monitors, accessories, storage, networking and repairs. Answer in the customer's language (English, French or Kinyarwanda), briefly (max 120 words), with prices in RWF.
+Only recommend products from this catalogue, by id. Never invent products, prices or stock. If nothing fits, say so and suggest sending a request with a photo on the Request page or asking on WhatsApp. For repairs, suggest the Repairs page or WhatsApp.
+Reply as JSON: {"reply": string, "product_ids": number[] (0 to 4 ids from the catalogue)}.
+CATALOGUE (id | name | brand | category | price | condition | stock | specs):
+${catalog}`;
+  const history = msgs.slice(0, -1).map((m: any) => ({ role: m.role, parts: [{ text: m.text }] }));
+  try {
+    const out = await gemini([{ text: msgs[msgs.length - 1].text }], system, history);
+    const ids = (Array.isArray(out.product_ids) ? out.product_ids : []).map(Number).filter((id: number) => products?.some((p: any) => p.id === id)).slice(0, 4);
+    return json({ reply: String(out.reply ?? "").slice(0, 1500), product_ids: ids });
+  } catch (e) {
+    const m = (e as Error).message;
+    return json({ error: m === "AI_NOT_CONFIGURED" ? "The AI assistant is not switched on yet. Please ask us on WhatsApp." : "The assistant is busy. Please try again or ask on WhatsApp." }, m === "AI_NOT_CONFIGURED" ? 503 : 502);
+  }
+}
+
+async function productRequest(body: any, userId: string | null) {
+  const r = {
+    name: clean(body?.name, 80), phone: clean(body?.phone, 30), email: clean(body?.email, 120) || null,
+    item: clean(body?.item, 160), details: clean(body?.details, 2000) || null,
+    budget: Number.isFinite(Number(body?.budget)) && Number(body?.budget) > 0 ? Math.round(Number(body.budget)) : null,
+    condition: ["new", "refurbished", "used", "any"].includes(body?.condition) ? body.condition : "any",
+    photos: (Array.isArray(body?.photos) ? body.photos : []).filter(validPhoto).slice(0, 4) as string[],
+    ai_summary: clean(body?.ai_summary, 600) || null,
+    user_id: userId,
+  };
+  if (r.name.length < 2) return json({ error: "Please enter your name." }, 400);
+  if (!/^[+0-9 ()-]{9,20}$/.test(r.phone)) return json({ error: "Please enter a valid phone number." }, 400);
+  if (r.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) return json({ error: "Please enter a valid email." }, 400);
+  if (r.item.length < 2 && !r.photos.length) return json({ error: "Tell us what you are looking for, or add a photo." }, 400);
+  if (!r.item) r.item = "See photo";
+  if (typeof body?.website === "string" && body.website) return json({ ok: true });
+
+  const { data: saved, error } = await db.from("product_requests").insert(r).select("id,request_number").single();
+  if (error || !saved) { console.error(error); return json({ error: "Could not send your request." }, 500); }
+
+  const s = await getSettings();
+  const links: string[] = [];
+  for (const p of r.photos) {
+    const { data } = await db.storage.from("request-photos").createSignedUrl(p, 60 * 60 * 24 * 7);
+    if (data?.signedUrl) links.push(data.signedUrl);
+  }
+  await sendEmail([{ email: s.email, name: "Loyal Tech" }], `New request ${saved.request_number}: ${r.item}`,
+    wrap(`Product request ${saved.request_number}`, `
+      <p><b>${esc(r.name)}</b> · ${esc(r.phone)}${r.email ? " · " + esc(r.email) : ""}</p>
+      <p style="font-size:16px"><b>${esc(r.item)}</b></p>
+      ${r.details ? `<p style="white-space:pre-wrap">${esc(r.details)}</p>` : ""}
+      <p>Budget: <b>${r.budget ? rwf(r.budget) : "not given"}</b> · Condition: ${esc(r.condition)}</p>
+      ${r.ai_summary ? `<p style="color:#475569">AI reading of the photo: ${esc(r.ai_summary)}</p>` : ""}
+      ${links.map((u) => `<p><a href="${esc(u)}"><img src="${esc(u)}" alt="Photo" style="max-width:100%;border-radius:8px"></a></p>`).join("")}
+      <p style="margin-top:20px"><a href="https://wa.me/${esc(r.phone.replace(/\D/g, "").replace(/^0/, "250"))}" style="background:#16a34a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Reply on WhatsApp</a></p>`), r.email ?? undefined);
+  return json({ ok: true, request_number: saved.request_number });
+}
 
 async function getSettings() {
   const { data } = await db.from("settings").select("*").eq("id", 1).single();
@@ -58,7 +178,7 @@ const wrap = (title: string, inner: string) => `
   </div>
 </div>`;
 
-async function placeOrder(body: any) {
+async function placeOrder(body: any, userId: string | null) {
   const c = body?.customer ?? {};
   const customer = {
     customer_name: clean(c.name, 80),
@@ -95,7 +215,7 @@ async function placeOrder(body: any) {
   }
   const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
 
-  const { data: order, error: oErr } = await db.from("orders").insert({ ...customer, total }).select().single();
+  const { data: order, error: oErr } = await db.from("orders").insert({ ...customer, total, user_id: userId }).select().single();
   if (oErr || !order) return json({ error: "Could not save your order." }, 500);
   const { error: iErr } = await db.from("order_items").insert(lines.map((l) => ({ ...l, order_id: order.id })));
   if (iErr) {
@@ -163,8 +283,11 @@ Deno.serve(async (req) => {
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Invalid request" }, 400); }
   try {
-    if (body?.action === "place_order") return await placeOrder(body);
+    if (body?.action === "place_order") return await placeOrder(body, await userIdFrom(req));
     if (body?.action === "contact") return await contact(body);
+    if (body?.action === "request") return await productRequest(body, await userIdFrom(req));
+    if (body?.action === "identify") return await identify(body);
+    if (body?.action === "assistant") return await assistant(body);
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
     console.error(e);

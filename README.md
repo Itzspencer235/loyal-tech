@@ -53,3 +53,32 @@ Admins are listed in the `admins` table (currently `kwizerayvesmelody@gmail.com`
 ## Database
 
 See `supabase/migrations/` for the full schema and row-level security policies. Customers can only read visible products, approved reviews and the shop settings; orders and messages are written only by the edge function and readable only by admins.
+
+## Product requests ("Can't find it?")
+
+Customers open `/request`, upload up to 4 photos (stored privately in the `request-photos` bucket), describe the item, set a budget and condition. Yves sees them under **Admin → Requests**, can enter a price, change the status and reply on WhatsApp in one tap. Signed-in customers see their requests under **My account**.
+
+## AI (Gemini)
+
+Two features use Google Gemini through the `storefront` edge function, so the key never reaches the browser:
+
+- **Ask AI** (floating button): a shopping assistant that only recommends products from the live catalogue, in English, French or Kinyarwanda.
+- **Identify with AI** on the request page: reads the customer's photo and fills in the product name and details.
+
+To switch them on, create a key at https://aistudio.google.com/apikey and add it in Supabase → **Edge Functions → Secrets**:
+
+- `GEMINI_API_KEY` = your key
+- `GEMINI_MODEL` (optional) = defaults to `gemini-3.5-flash-lite`
+
+Without the key the buttons show a friendly "not switched on yet" message.
+
+## Customer login
+
+`/account` offers **Google**, **Facebook** and **email code** sign-in (no password). After signing in, customers add their name and phone number; these pre-fill checkout and request forms, and orders/requests are linked to the account.
+
+- **Email code** works straight away. For a 6-digit code instead of only a link, edit Supabase → Authentication → Email Templates → Magic Link and include `{{ .Token }}`.
+- **Google**: create an OAuth client in Google Cloud Console (Web application), add the redirect URL shown in Supabase → Authentication → Providers → Google, then paste the client ID and secret there.
+- **Facebook**: create an app at developers.facebook.com with Facebook Login, add the Supabase redirect URL, then paste the App ID and secret in Supabase → Providers → Facebook.
+- Add your live domain `https://YOUR-DOMAIN/account` to Authentication → URL Configuration → Redirect URLs.
+
+Phone-number login by SMS is possible later with an SMS provider (Twilio, etc.), which costs per message; for now the phone number is collected on the profile.

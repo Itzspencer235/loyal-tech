@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, Check, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
+  AlertTriangle, Check, PackageSearch, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
 } from 'lucide-react'
-import { IS_DEMO, supabase, PRODUCT_SELECT, type Order, type Product, type Review, type Settings } from '../../lib/supabase'
+import { IS_DEMO, supabase, PRODUCT_SELECT, type Order, type Product, type ProductRequest, type Review, type Settings } from '../../lib/supabase'
 import { useStore } from '../../lib/store'
 import { conditionLabel, rwf, slugify, timeAgo, waLink } from '../../lib/format'
 import { ProductImage, Stars } from '../../components/ui'
@@ -24,7 +24,7 @@ function Title({ title, text, action }: { title: string; text?: string; action?:
 
 /* ---------------- Dashboard ---------------- */
 export function AdminDashboard() {
-  const [d, setD] = useState<{ products: number; low: Product[]; orders: Order[]; pendingReviews: number; messages: number } | null>(null)
+  const [d, setD] = useState<{ products: number; low: Product[]; orders: Order[]; pendingReviews: number; messages: number; requests: number } | null>(null)
   useEffect(() => {
     Promise.all([
       supabase.from('products').select('id', { count: 'exact', head: true }),
@@ -32,7 +32,8 @@ export function AdminDashboard() {
       supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('approved', false),
       supabase.from('contact_messages').select('id', { count: 'exact', head: true }).eq('handled', false),
-    ]).then(([p, low, o, r, m]) => setD({ products: p.count ?? 0, low: (low.data as Product[]) ?? [], orders: (o.data as Order[]) ?? [], pendingReviews: r.count ?? 0, messages: m.count ?? 0 }))
+      supabase.from('product_requests').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+    ]).then(([p, low, o, r, m, rq]) => setD({ products: p.count ?? 0, low: (low.data as Product[]) ?? [], orders: (o.data as Order[]) ?? [], pendingReviews: r.count ?? 0, messages: m.count ?? 0, requests: rq.count ?? 0 }))
   }, [])
   if (!d) return <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
 
@@ -44,6 +45,7 @@ export function AdminDashboard() {
   const stats = [
     { icon: ShoppingBag, label: 'New orders', value: newOrders, to: '/admin/orders', c: 'bg-blue-50 text-blue-600' },
     { icon: TrendingUp, label: 'Sales this month', value: rwf(revenue), sub: `${monthOrders.length} orders`, to: '/admin/orders', c: 'bg-green-50 text-green-600' },
+    { icon: PackageSearch, label: 'New product requests', value: d.requests, to: '/admin/requests', c: 'bg-violet-50 text-violet-600' },
     { icon: Star, label: 'Reviews to approve', value: d.pendingReviews, to: '/admin/reviews', c: 'bg-amber-50 text-amber-600' },
     { icon: Inbox, label: 'Unread messages', value: d.messages, to: '/admin/messages', c: 'bg-pink-50 text-pink-600' },
   ]
@@ -51,7 +53,7 @@ export function AdminDashboard() {
   return (
     <>
       <Title title="Dashboard" text="Overview of your shop." action={<Link to="/admin/products?new=1" className="btn-primary"><Plus className="h-4 w-4" /> Add product</Link>} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {stats.map(({ icon: Icon, label, value, sub, to, c }) => (
           <Link key={label} to={to} className="card flex items-center gap-4 p-5 transition hover:shadow-lg">
             <span className={`grid h-12 w-12 place-items-center rounded-xl ${c}`}><Icon className="h-6 w-6" /></span>
@@ -428,6 +430,93 @@ export function AdminSettings() {
         ))}
         <button className="btn-primary">{saved ? <><Check className="h-4 w-4" /> Saved</> : 'Save settings'}</button>
       </form>
+    </>
+  )
+}
+
+/* ---------------- Product requests ---------------- */
+const REQ_STATUS: Record<ProductRequest['status'], string> = {
+  new: 'bg-blue-50 text-blue-700', sourcing: 'bg-amber-50 text-amber-700', quoted: 'bg-violet-50 text-violet-700', done: 'bg-green-50 text-green-700', declined: 'bg-slate-100 text-slate-500',
+}
+
+function RequestCard({ r, onChange }: { r: ProductRequest; onChange: (patch: Partial<ProductRequest>) => void }) {
+  const [urls, setUrls] = useState<string[]>([])
+  const [big, setBig] = useState<string | null>(null)
+  const [quote, setQuote] = useState(r.quote_price ? String(r.quote_price) : '')
+  useEffect(() => {
+    Promise.all(r.photos.map((p) => supabase.storage.from('request-photos').createSignedUrl(p, 3600).then(({ data }) => data?.signedUrl ?? '')))
+      .then((u) => setUrls(u.filter(Boolean)))
+  }, [r.photos])
+  const msg = r.quote_price
+    ? `Hello ${r.name}, this is Loyal Tech about your request ${r.request_number} (${r.item}). We have it for ${rwf(r.quote_price)}. Shall we reserve it for you?`
+    : `Hello ${r.name}, this is Loyal Tech about your request ${r.request_number} (${r.item}).`
+  return (
+    <div className={`card p-5 ${r.status === 'new' ? 'ring-2 ring-blue-100' : ''}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-slate-400">{r.request_number} · {timeAgo(r.created_at)}</p>
+          <h3 className="mt-1 text-lg font-bold text-navy-900">{r.item}</h3>
+          <p className="text-sm text-slate-600"><b>{r.name}</b> · {r.phone}{r.email ? ` · ${r.email}` : ''}</p>
+        </div>
+        <span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${REQ_STATUS[r.status]}`}>{r.status}</span>
+      </div>
+      {urls.length > 0 && (
+        <div className="mt-4 flex gap-2 overflow-x-auto">
+          {urls.map((u) => <button key={u} onClick={() => setBig(u)} className="h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200"><img src={u} alt="Customer photo" className="h-full w-full object-cover" /></button>)}
+        </div>
+      )}
+      {r.details && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{r.details}</p>}
+      {r.ai_summary && <p className="mt-2 rounded-xl bg-brand-50 p-3 text-xs text-brand-800"><b>AI reading:</b> {r.ai_summary}</p>}
+      <div className="mt-3 flex flex-wrap gap-4 text-sm text-slate-600">
+        <span>Budget: <b className="text-navy-900">{r.budget ? rwf(r.budget) : '—'}</b></span>
+        <span>Condition: <b className="capitalize text-navy-900">{r.condition ?? 'any'}</b></span>
+      </div>
+      <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-500" htmlFor={`q-${r.id}`}>Your price (RWF)</label>
+          <input id={`q-${r.id}`} inputMode="numeric" value={quote} onChange={(e) => setQuote(e.target.value.replace(/\D/g, ''))}
+            onBlur={() => { const v = quote ? Number(quote) : null; if (v !== r.quote_price) onChange({ quote_price: v, ...(v && r.status === 'new' ? { status: 'quoted' } : {}) }) }}
+            className="w-36 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <select value={r.status} onChange={(e) => onChange({ status: e.target.value as ProductRequest['status'] })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" aria-label="Status">
+          {(['new', 'sourcing', 'quoted', 'done', 'declined'] as const).map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+        </select>
+        <a href={waLink(toWa(r.phone), msg)} target="_blank" rel="noreferrer" className="btn-whatsapp !rounded-lg !px-4 !py-2 text-xs"><MessageCircle className="h-4 w-4" /> Reply on WhatsApp</a>
+      </div>
+      {big && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4" onClick={() => setBig(null)}>
+          <img src={big} alt="Customer photo" className="max-h-[90vh] max-w-full rounded-xl" />
+          <button className="absolute right-5 top-5 text-white" aria-label="Close"><X className="h-7 w-7" /></button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function AdminRequests() {
+  const [list, setList] = useState<ProductRequest[] | null>(null)
+  const [filter, setFilter] = useState<'' | ProductRequest['status']>('')
+  useEffect(() => {
+    supabase.from('product_requests').select('*').order('created_at', { ascending: false }).then(({ data }) => setList((data as ProductRequest[]) ?? []))
+  }, [])
+  const patch = async (r: ProductRequest, p: Partial<ProductRequest>) => {
+    setList((l) => l?.map((x) => (x.id === r.id ? { ...x, ...p } : x)) ?? null)
+    await supabase.from('product_requests').update(p).eq('id', r.id)
+  }
+  const shown = (list ?? []).filter((r) => !filter || r.status === filter)
+  return (
+    <>
+      <Title title="Product requests" text="Customers asking for products you don't list yet — with their photos and budget." />
+      <div className="mb-4 flex flex-wrap gap-2">
+        {(['', 'new', 'sourcing', 'quoted', 'done', 'declined'] as const).map((s) => (
+          <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${filter === s ? 'bg-navy-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
+            {s || 'All'} {list && <span className="opacity-60">({(s ? list.filter((r) => r.status === s) : list).length})</span>}
+          </button>
+        ))}
+      </div>
+      {list === null ? <Loader2 className="h-8 w-8 animate-spin text-brand-600" /> : shown.length === 0 ? <div className="card p-12 text-center text-slate-500">No requests here yet.</div> : (
+        <div className="grid gap-4 xl:grid-cols-2">{shown.map((r) => <RequestCard key={r.id} r={r} onChange={(p) => patch(r, p)} />)}</div>
+      )}
     </>
   )
 }

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { supabase, type Category, type Product, type Settings } from './supabase'
+import type { Session } from '@supabase/supabase-js'
+import { supabase, type Category, type Product, type Profile, type Settings } from './supabase'
 
 export type CartItem = { id: number; name: string; slug: string; price: number; image: string | null; qty: number; stock: number }
 export type WishItem = { id: number; name: string; slug: string; price: number; image: string | null }
@@ -15,6 +16,9 @@ const DEFAULT_SETTINGS: Settings = {
 }
 
 type Store = {
+  session: Session | null
+  profile: Profile | null
+  refreshProfile: () => Promise<void>
   settings: Settings
   categories: Category[]
   cart: CartItem[]
@@ -51,6 +55,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>(() => load('lt_cart', []))
   const [wishlist, setWishlist] = useState<WishItem[]>(() => load('lt_wish', []))
   const [toast, setToast] = useState<string | null>(null)
+  const [session, setSession] = useState<Session | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
+
+  const refreshProfile = useCallback(async () => {
+    const { data: s } = await supabase.auth.getSession()
+    const uid = s.session?.user?.id
+    if (!uid) { setProfile(null); return }
+    const { data } = await supabase.from('profiles').select('id,full_name,phone,email').eq('id', uid).maybeSingle()
+    setProfile((data as Profile) ?? { id: uid, full_name: null, phone: null, email: s.session?.user?.email ?? null })
+  }, [])
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); refreshProfile() })
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => { setSession(s); refreshProfile() })
+    return () => data.subscription.unsubscribe()
+  }, [refreshProfile])
 
   useEffect(() => {
     supabase.from('settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => data && setSettings(data as Settings))
@@ -75,6 +95,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [notify])
 
   const value = useMemo<Store>(() => ({
+    session,
+    profile,
+    refreshProfile,
     settings,
     categories,
     cart,
@@ -93,7 +116,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     cartTotal: cart.reduce((s, i) => s + i.qty * i.price, 0),
     toast,
     notify,
-  }), [settings, categories, cart, wishlist, addToCart, toast, notify])
+  }), [session, profile, refreshProfile, settings, categories, cart, wishlist, addToCart, toast, notify])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { CheckCircle2, Clock, Heart, Mail, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
+import { CheckCircle2, Clock, Heart, Mail, User, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { waLink } from '../lib/format'
 import { Instagram, Logo } from './ui'
 import { useScrollY } from './Motion'
+import Assistant from './Assistant'
 
 const NAV = [
   { to: '/shop', label: 'Shop' },
+  { to: '/request', label: 'Request a product' },
   { to: '/services', label: 'Repairs & Services' },
   { to: '/about', label: 'About' },
   { to: '/faq', label: 'FAQ' },
@@ -15,7 +17,7 @@ const NAV = [
 ]
 
 function Header() {
-  const { cartCount, wishlist, settings, categories } = useStore()
+  const { cartCount, wishlist, settings, categories, session, profile } = useStore()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const nav = useNavigate()
@@ -45,6 +47,10 @@ function Header() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search laptops, SSDs, routers, chargers…" className="input !rounded-full !py-2.5 pl-11" />
           </form>
           <div className="ml-auto flex items-center gap-1 md:ml-0">
+            <Link to="/account" className="relative hidden h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 sm:flex" aria-label="My account">
+              {session ? <span className="grid h-8 w-8 place-items-center rounded-full bg-navy-900 text-xs font-bold text-white">{(profile?.full_name || session.user.email || '?')[0].toUpperCase()}</span> : <User className="h-5 w-5" />}
+              <span className="hidden md:inline">{session ? 'Account' : 'Sign in'}</span>
+            </Link>
             <Link to="/wishlist" className="relative grid h-11 w-11 place-items-center rounded-full text-slate-700 hover:bg-slate-100" aria-label="Wishlist">
               <Heart className="h-5 w-5" />
               {wishlist.length > 0 && <span className="absolute right-1 top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{wishlist.length}</span>}
@@ -66,8 +72,8 @@ function Header() {
               </NavLink>
             ))}
             <span className="mx-2 h-5 w-px bg-slate-200" />
-            {categories.slice(0, 4).map((c, i) => (
-              <Link key={c.id} to={`/shop?category=${c.slug}`} className={`whitespace-nowrap px-2.5 py-2 text-sm text-slate-500 hover:text-brand-700 ${i > 2 ? 'hidden xl:block' : ''}`}>{c.name}</Link>
+            {categories.slice(0, 3).map((c, i) => (
+              <Link key={c.id} to={`/shop?category=${c.slug}`} className={`whitespace-nowrap px-2.5 py-2 text-sm text-slate-500 hover:text-brand-700 ${i > 0 ? 'hidden xl:block' : ''}`}>{c.name}</Link>
             ))}
             <a href={`tel:${settings.phone.replace(/\s/g, '')}`} className="ml-auto hidden items-center gap-2 whitespace-nowrap text-sm font-semibold text-navy-900 xl:flex">
               <Phone className="h-4 w-4 text-brand-600" /> {settings.phone}
@@ -85,6 +91,7 @@ function Header() {
             {NAV.map((n) => (
               <NavLink key={n.to} to={n.to} className="block rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50">{n.label}</NavLink>
             ))}
+            <NavLink to="/account" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50"><User className="h-4 w-4" /> {session ? 'My account' : 'Sign in'}</NavLink>
             <a href={waLink(settings.whatsapp, 'Hello Loyal Tech!')} target="_blank" rel="noreferrer" className="btn-whatsapp mt-2 w-full">
               <MessageCircle className="h-4 w-4" /> Chat on WhatsApp
             </a>
@@ -123,6 +130,8 @@ function Footer() {
             <li><Link to="/about" className="hover:text-white">About us</Link></li>
             <li><Link to="/services" className="hover:text-white">Repairs & services</Link></li>
             <li><Link to="/services#exchange" className="hover:text-white">Laptop exchange programme</Link></li>
+            <li><Link to="/request" className="hover:text-white">Request a product</Link></li>
+            <li><Link to="/account" className="hover:text-white">My account</Link></li>
             <li><Link to="/faq" className="hover:text-white">FAQ</Link></li>
             <li><Link to="/contact" className="hover:text-white">Contact</Link></li>
             <li><Link to="/wishlist" className="hover:text-white">Wishlist</Link></li>
@@ -157,6 +166,7 @@ export default function Layout() {
       <Header />
       <main className="flex-1"><Outlet /></main>
       <Footer />
+      <Assistant />
       <a
         href={waLink(settings.whatsapp, 'Hello Loyal Tech, I would like some help.')}
         target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp"

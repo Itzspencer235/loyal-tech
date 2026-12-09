@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, Heart, Lock, MessageCircle, Minus, Plus, ShoppingBag, ShoppingCart, Store, Trash2, Truck } from 'lucide-react'
 import { callStorefront, PRODUCT_SELECT, supabase, type Product } from '../lib/supabase'
@@ -65,9 +65,12 @@ export function CartPage() {
 
 export function CheckoutPage() {
   useTitle('Checkout')
-  const { cart, cartTotal, clearCart } = useStore()
+  const { cart, cartTotal, clearCart, profile, session } = useStore()
   const nav = useNavigate()
   const [f, setF] = useState({ name: '', phone: '', email: '', fulfilment: 'pickup', address: '', notes: '' })
+  useEffect(() => {
+    if (profile) setF((x) => ({ ...x, name: x.name || profile.full_name || '', phone: x.phone || profile.phone || '', email: x.email || profile.email || session?.user.email || '' }))
+  }, [profile, session])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const upd = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
