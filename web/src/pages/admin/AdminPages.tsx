@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, Check, PackageSearch, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
+  AlertTriangle, Check, PackageSearch, Sparkles, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
 } from 'lucide-react'
-import { IS_DEMO, supabase, PRODUCT_SELECT, type Order, type Product, type ProductRequest, type Review, type Settings } from '../../lib/supabase'
+import { IS_DEMO, callStorefront, supabase, PRODUCT_SELECT, type Order, type Product, type ProductRequest, type Review, type Settings } from '../../lib/supabase'
 import { useStore } from '../../lib/store'
 import { conditionLabel, rwf, slugify, timeAgo, waLink } from '../../lib/format'
 import { ProductImage, Stars } from '../../components/ui'
@@ -100,7 +100,32 @@ function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose:
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [err, setErr] = useState('')
+  const [notes, setNotes] = useState('')
+  const [ai, setAi] = useState<{ busy: boolean; verify: string[]; err: string; done: boolean }>({ busy: false, verify: [], err: '', done: false })
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
+
+  const writeWithAi = async () => {
+    setAi({ busy: true, verify: [], err: '', done: false })
+    try {
+      const catSlug = categories.find((c) => c.id === d.category_id)?.slug ?? ''
+      const r = await callStorefront<{ name: string; brand: string; category: string; condition: string; description: string; specs: string; verify: string[] }>({
+        action: 'describe_product', images: d.images, name: d.name, brand: d.brand, category: catSlug, condition: d.condition, notes,
+      })
+      const cat = categories.find((c) => c.slug === r.category)
+      setD((x) => ({
+        ...x,
+        name: r.name || x.name,
+        brand: r.brand || x.brand,
+        category_id: x.category_id ?? cat?.id ?? null,
+        condition: (r.condition as Draft['condition']) || x.condition,
+        description: r.description || x.description,
+        specs: r.specs || x.specs,
+      }))
+      setAi({ busy: false, verify: r.verify ?? [], err: '', done: true })
+    } catch (e) {
+      setAi({ busy: false, verify: [], err: (e as Error).message, done: false })
+    }
+  }
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return
@@ -160,6 +185,22 @@ function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose:
                 <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
               </label>
             </div>
+          </div>
+          <div className="rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 to-cyan-50 p-4">
+            <p className="flex items-center gap-2 font-semibold text-navy-900"><Sparkles className="h-4 w-4 text-brand-600" /> AI writer</p>
+            <p className="mt-1 text-xs text-slate-600">Add photos (a shot of the model sticker helps) and a few rough notes. AI writes the name, description and specifications — using only what it can see or what you wrote.</p>
+            <textarea className="input mt-3 min-h-20 !bg-white" placeholder="e.g. hp elitebook 840 g5, i5 8th gen, 8gb ram, 256 ssd, small scratch on lid, charger included" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1500} aria-label="Notes for AI" />
+            <button type="button" onClick={writeWithAi} disabled={ai.busy || uploading || (!notes.trim() && !d.images.length && !d.name)} className="btn-primary mt-3 !py-2.5 !text-sm">
+              {ai.busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Writing…</> : <><Sparkles className="h-4 w-4" /> {ai.done ? 'Write again' : 'Write with AI'}</>}
+            </button>
+            {ai.done && <p className="mt-3 text-xs font-medium text-green-700">Filled in the name, description and specifications below — read them before saving.</p>}
+            {ai.verify.length > 0 && (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle className="h-3.5 w-3.5" /> Please check before publishing</p>
+                <ul className="mt-1.5 list-disc space-y-0.5 pl-5">{ai.verify.map((v) => <li key={v}>{v}</li>)}</ul>
+              </div>
+            )}
+            {ai.err && <p className="mt-3 text-xs font-medium text-red-600">{ai.err}</p>}
           </div>
           <div><label className="label" htmlFor="p-name">Product name *</label><input id="p-name" required className="input" value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. HP EliteBook 840 G6" /></div>
           <div className="grid gap-5 sm:grid-cols-2">

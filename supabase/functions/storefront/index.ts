@@ -5,6 +5,7 @@
 //   POST { action: "request", name, phone, email, item, details, budget, condition, photos: ["uploads/..."] }
 //   POST { action: "identify", photo: "uploads/..." }            -> Gemini describes the item in a photo
 //   POST { action: "assistant", messages: [{ role, text }] }     -> Gemini shopping assistant over the catalog
+//   POST { action: "describe_product", images, name, brand, notes } (admins only) -> Gemini writes name, description, specs
 // Emails go out through Brevo when BREVO_API_KEY and BREVO_SENDER_EMAIL secrets are set.
 // AI features need the GEMINI_API_KEY secret (optional GEMINI_MODEL, default gemini-3.5-flash-lite).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -51,6 +52,74 @@ async function gemini(parts: unknown[], system: string, history: unknown[] = [])
   const data = await res.json();
   const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
   try { return JSON.parse(text); } catch { return { reply: text }; }
+}
+
+async function isAdmin(req: Request): Promise<boolean> {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token.startsWith("ey")) return false;
+  const { data } = await db.auth.getUser(token);
+  const email = data.user?.email?.toLowerCase();
+  if (!email) return false;
+  const { data: row } = await db.from("admins").select("email").eq("email", email).maybeSingle();
+  return Boolean(row);
+}
+
+const DESCRIBE_PROMPT = `You write product listings for Loyal Tech, a computer and electronics shop in Kigali, Rwanda.
+You get photos of one product and the shop owner's rough notes. Write an accurate, professional listing in English.
+ACCURACY RULES (most important):
+- Only state specifications that are clearly visible in the photos (model labels, stickers, ports, keyboard layout, screen size printed on the device) or written in the owner's notes.
+- Never invent processor generation, RAM, storage, battery health or screen resolution. If something is important but unknown, leave it out of specs and add it to "verify".
+- If the notes and the photos disagree, trust the notes and add a "verify" line explaining the difference.
+- Describe visible wear honestly (scratches, missing keys) when the photos or notes show it.
+STYLE: clear and confident, no hype words like "amazing" or "best ever", no emojis, no prices.
+Answer as JSON:
+{"name": "Brand Model, key spec summary (max 70 characters), e.g. HP EliteBook 840 G5 — Core i5, 8 GB RAM, 256 GB SSD",
+ "brand": string or "",
+ "category": one of laptops|desktops|phones|storage|networking|accessories|tv-streaming,
+ "condition": one of new|refurbished|used (from notes/photos; "used" if unclear),
+ "description": 2 to 4 sentences: what it is, who it suits, condition notes,
+ "specs": [{"label": "Processor", "value": "Intel Core i5-8350U"}, ...] using labels such as Processor, RAM, Storage, Display, Graphics, Operating system, Ports, Battery, Keyboard, Colour, Condition, Connectivity, Capacity, Interface,
+ "verify": [short notes on anything the owner should check before publishing]}`;
+
+async function describeProduct(body: any, req: Request) {
+  if (!(await isAdmin(req))) return json({ error: "Only shop admins can use this." }, 403);
+  const base = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/product-images/`;
+  const urls = (Array.isArray(body?.images) ? body.images : []).filter((u: unknown) => typeof u === "string" && u.startsWith(base)).slice(0, 4);
+  const notes = [
+    body?.name ? `Name typed by owner: ${clean(body.name, 160)}` : "",
+    body?.brand ? `Brand: ${clean(body.brand, 60)}` : "",
+    body?.category ? `Category chosen: ${clean(body.category, 60)}` : "",
+    body?.condition ? `Condition chosen: ${clean(body.condition, 30)}` : "",
+    body?.notes ? `Owner's notes: ${clean(body.notes, 1500)}` : "",
+  ].filter(Boolean).join("\n");
+  if (!urls.length && !notes) return json({ error: "Add a photo or a few notes first." }, 400);
+  const parts: unknown[] = [{ text: notes || "No notes — use the photos only." }];
+  for (const u of urls) {
+    const r = await fetch(u);
+    if (!r.ok) continue;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (buf.length > 6 * 1024 * 1024) continue;
+    parts.push({ inlineData: { mimeType: r.headers.get("content-type") || "image/jpeg", data: encodeBase64(buf) } });
+  }
+  try {
+    const out = await gemini(parts, DESCRIBE_PROMPT);
+    const specs = (Array.isArray(out.specs) ? out.specs : [])
+      .filter((s: any) => s && s.label && s.value).slice(0, 16)
+      .map((s: any) => `${String(s.label).slice(0, 40)}: ${String(s.value).slice(0, 120)}`);
+    const cats = ["laptops", "desktops", "phones", "storage", "networking", "accessories", "tv-streaming"];
+    return json({
+      name: String(out.name ?? "").slice(0, 120),
+      brand: String(out.brand ?? "").slice(0, 60),
+      category: cats.includes(out.category) ? out.category : "",
+      condition: ["new", "refurbished", "used"].includes(out.condition) ? out.condition : "",
+      description: String(out.description ?? "").slice(0, 1200),
+      specs: specs.join("\n"),
+      verify: (Array.isArray(out.verify) ? out.verify : []).map((v: unknown) => String(v).slice(0, 200)).slice(0, 6),
+    });
+  } catch (e) {
+    const m = (e as Error).message;
+    return json({ error: m === "AI_NOT_CONFIGURED" ? "AI is not switched on yet — add the GEMINI_API_KEY secret in Supabase." : "The AI could not write this one. Please try again." }, m === "AI_NOT_CONFIGURED" ? 503 : 502);
+  }
 }
 
 const validPhoto = (p: unknown) => typeof p === "string" && /^uploads\/[A-Za-z0-9._-]{1,120}$/.test(p);
@@ -288,6 +357,7 @@ Deno.serve(async (req) => {
     if (body?.action === "request") return await productRequest(body, await userIdFrom(req));
     if (body?.action === "identify") return await identify(body);
     if (body?.action === "assistant") return await assistant(body);
+    if (body?.action === "describe_product") return await describeProduct(body, req);
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
     console.error(e);

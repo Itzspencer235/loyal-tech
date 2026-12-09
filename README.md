@@ -64,6 +64,7 @@ Two features use Google Gemini through the `storefront` edge function, so the ke
 
 - **Ask AI** (floating button): a shopping assistant that only recommends products from the live catalogue, in English, French or Kinyarwanda.
 - **Identify with AI** on the request page: reads the customer's photo and fills in the product name and details.
+- **AI writer** in Admin → Products (admins only): from the product photos and a few rough notes ("hp 840 g5 i5 8th gen 8gb 256ssd small scratch"), writes a clean product name, description and specification list. It only states specs it can see in the photos or that were written in the notes, and lists anything to double-check before publishing.
 
 To switch them on, create a key at https://aistudio.google.com/apikey and add it in Supabase → **Edge Functions → Secrets**:
 

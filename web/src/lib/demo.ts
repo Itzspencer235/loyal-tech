@@ -148,6 +148,22 @@ export const demoClient: any = {
   functions: {
     invoke: async (_name: string, { body }: { body: any }) => {
       await new Promise((r) => setTimeout(r, 400))
+      if (body.action === 'describe_product') {
+        await new Promise((r) => setTimeout(r, 900))
+        const n = String(body.notes || body.name || '').toLowerCase()
+        const ram = n.match(/(\d+)\s*gb\s*ram|(\d+)\s*gb(?!\s*ssd)/)
+        const ssd = n.match(/(\d+)\s*(gb|tb)\s*ssd/)
+        const cpu = n.match(/i([3579])\s*(\d+)(th|nd|rd|st)?\s*gen/)
+        const specs = [cpu && `Processor: Intel Core i${cpu[1]} (${cpu[2]}th generation)`, ram && `RAM: ${ram[1] || ram[2]} GB`, ssd && `Storage: ${ssd[1]} ${ssd[2].toUpperCase()} SSD`, n.includes('scratch') && 'Condition: Light cosmetic marks'].filter(Boolean)
+        return { data: {
+          name: body.name || 'Laptop — demo listing',
+          brand: body.brand || (n.includes('hp') ? 'HP' : n.includes('lenovo') ? 'Lenovo' : n.includes('dell') ? 'Dell' : ''),
+          category: 'laptops', condition: n.includes('new') ? 'new' : 'used',
+          description: 'Demo preview: on the live site Gemini reads your photos and notes and writes a clear, accurate description here — what the device is, who it suits, and any visible wear.',
+          specs: specs.join('\n'),
+          verify: ['Demo preview — the live AI lists anything it could not confirm from the photos, such as battery health or the exact processor model.'],
+        }, error: null }
+      }
       if (body.action === 'identify') return { data: { item: 'Laptop (demo reading)', category: 'laptop', details: 'Demo preview: on the live site Gemini reads the photo and fills in the brand, model and visible specs.' }, error: null }
       if (body.action === 'request') {
         const request_number = `RQ-${Math.floor(10000 + Math.random() * 90000)}`
