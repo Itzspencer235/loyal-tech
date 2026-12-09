@@ -1,3 +1,4 @@
+import { useT } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BadgeCheck, Cpu, HardDrive, MessageCircle, RefreshCw, ShieldCheck, Truck, Wrench, Zap } from 'lucide-react'
@@ -12,6 +13,7 @@ import { Reveal, ease, useScrollY, useSectionProgress } from '../components/Moti
 const BRANDS = ['HP', 'Lenovo', 'Dell', 'Apple', 'Acer', 'Samsung', 'Asus', 'Toshiba', 'Sony', 'Fujitsu', 'Microsoft', 'MSI']
 
 function Hero() {
+  const tr = useT()
   const y = useScrollY()
   const par = (k: number) => ({ transform: `translate3d(0, ${y * k}px, 0)` })
   return (
@@ -34,28 +36,28 @@ function Hero() {
         <div style={par(-0.08)}>
           <Reveal>
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white px-4 py-1.5 text-xs font-semibold text-brand-700 shadow-sm">
-              <BadgeCheck className="h-4 w-4" /> Rwanda computer solutions · Kigali
+              <BadgeCheck className="h-4 w-4" /> {tr('Rwanda computer solutions · Kigali')}
             </span>
           </Reveal>
           <Reveal delay={100}>
             <h1 className="mt-6 text-[2.6rem] font-bold leading-[1.04] text-navy-900 sm:text-6xl xl:text-[4.2rem]">
-              Your trusted
-              <span className="block bg-gradient-to-r from-brand-600 to-cyan-500 bg-clip-text text-transparent">computer shop</span>
-              in Kigali.
+              {tr('Your trusted')}
+              <span className="block bg-gradient-to-r from-brand-600 to-cyan-500 bg-clip-text text-transparent">{tr('computer shop')}</span>
+              {tr('in Kigali.')}
             </h1>
           </Reveal>
           <Reveal delay={200}>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-slate-600">
-              Laptops, desktops, monitors, keyboards, storage and networking from every major brand — genuine, tested and ready, with expert repairs when you need them.
+              {tr('Laptops, desktops, monitors, keyboards, storage and networking from every major brand — genuine, tested and ready, with expert repairs when you need them.')}
             </p>
           </Reveal>
           <Reveal delay={300} className="mt-9 flex flex-wrap gap-3">
-            <Link to="/shop" className="btn-primary !px-8 !py-4 text-base">Shop now <ArrowRight className="h-4 w-4" /></Link>
-            <Link to="/request" className="btn-outline !px-8 !py-4 text-base">Request a product</Link>
+            <Link to="/shop" className="btn-primary !px-8 !py-4 text-base">{tr('Shop now')} <ArrowRight className="h-4 w-4" /></Link>
+            <Link to="/request" className="btn-outline !px-8 !py-4 text-base">{tr('Request a product')}</Link>
           </Reveal>
           <Reveal delay={400} className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-medium text-slate-600">
             {[{ i: ShieldCheck, t: 'Genuine products' }, { i: Truck, t: 'Kigali delivery' }, { i: Wrench, t: 'Expert repairs' }].map(({ i: I, t }) => (
-              <span key={t} className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-full bg-white text-brand-600 shadow-sm"><I className="h-4 w-4" /></span>{t}</span>
+              <span key={t} className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-full bg-white text-brand-600 shadow-sm"><I className="h-4 w-4" /></span>{tr(t)}</span>
             ))}
           </Reveal>
         </div>
@@ -65,7 +67,7 @@ function Hero() {
             <img src={asset('banner.webp')} alt="Loyal Tech — any brand of computer available here: HP, Apple, Acer, Samsung, Lenovo, Toshiba, Dell" className="float-slow relative w-full drop-shadow-[0_24px_40px_rgba(29,92,240,.18)]" />
           </div>
           <div className="float-mid absolute -left-6 top-[2%] hidden rounded-2xl border border-white bg-white/80 px-4 py-3 shadow-xl shadow-brand-600/10 backdrop-blur sm:block" style={par(-0.12)}>
-            <p className="flex items-center gap-2 text-sm font-semibold text-navy-900"><span className="h-2 w-2 rounded-full bg-green-500" /> In stock & tested</p>
+            <p className="flex items-center gap-2 text-sm font-semibold text-navy-900"><span className="h-2 w-2 rounded-full bg-green-500" /> {tr('In stock & tested')}</p>
           </div>
 
         </Reveal>
@@ -86,6 +88,7 @@ function Hero() {
 }
 
 function Categories() {
+  const tr = useT()
   const { categories } = useStore()
   const big = categories.slice(0, 2)
   const rest = categories.slice(2)
@@ -93,10 +96,10 @@ function Categories() {
     <section className="container-x py-20">
       <Reveal className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Browse the store</p>
-          <h2 className="mt-3 text-4xl font-bold text-navy-900 sm:text-5xl">Shop by category</h2>
+          <p className="eyebrow">{tr('Browse the store')}</p>
+          <h2 className="mt-3 text-4xl font-bold text-navy-900 sm:text-5xl">{tr('Shop by category')}</h2>
         </div>
-        <Link to="/shop" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:gap-2 transition-all">All products <ArrowRight className="h-4 w-4" /></Link>
+        <Link to="/shop" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:gap-2 transition-all">{tr('All products')} <ArrowRight className="h-4 w-4" /></Link>
       </Reveal>
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         {big.map((c, i) => (
@@ -104,8 +107,8 @@ function Categories() {
             <Link to={`/shop?category=${c.slug}`} className={`group relative flex h-72 overflow-hidden rounded-[2rem] p-8 transition duration-500 hover:-translate-y-1 ${i === 0 ? 'bg-navy-900 text-white' : 'bg-gradient-to-br from-brand-600 to-brand-700 text-white'}`}>
               <div className="hero-grid absolute inset-0 opacity-50" />
               <div className="relative z-10 flex flex-col justify-between">
-                <div><p className="text-sm font-medium text-white/60">{i === 0 ? 'Work, study & gaming' : 'Complete your desk'}</p><h3 className="mt-2 text-3xl font-bold">{c.name}</h3></div>
-                <span className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur transition group-hover:bg-white group-hover:text-navy-900">Shop now <ArrowRight className="h-4 w-4" /></span>
+                <div><p className="text-sm font-medium text-white/60">{i === 0 ? tr('Work, study & gaming') : tr('Complete your desk')}</p><h3 className="mt-2 text-3xl font-bold">{tr(c.name)}</h3></div>
+                <span className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold backdrop-blur transition group-hover:bg-white group-hover:text-navy-900">{tr('Shop now')} <ArrowRight className="h-4 w-4" /></span>
               </div>
               <div className="absolute -right-6 bottom-2 w-[62%] transition duration-700 group-hover:-translate-y-2 group-hover:scale-105">
                 <DeviceFor slug={c.slug} className="w-full drop-shadow-[0_30px_40px_rgba(0,0,0,.45)]" />
@@ -121,7 +124,7 @@ function Categories() {
               <div className="grid flex-1 place-items-center">
                 <DeviceFor slug={c.slug} className="h-28 w-auto max-w-full transition duration-700 group-hover:scale-110" />
               </div>
-              <p className="flex items-center justify-between font-display font-semibold text-navy-900">{c.name}<ArrowRight className="h-4 w-4 -translate-x-2 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /></p>
+              <p className="flex items-center justify-between font-display font-semibold text-navy-900">{tr(c.name)}<ArrowRight className="h-4 w-4 -translate-x-2 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /></p>
             </Link>
           </Reveal>
         ))}
@@ -131,11 +134,12 @@ function Categories() {
 }
 
 function ProductRow({ eyebrow, title, items, ratings }: { eyebrow: string; title: string; items: Product[] | null; ratings: ReturnType<typeof useRatings> }) {
+  const tr = useT()
   return (
     <section className="container-x py-10">
       <Reveal className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="eyebrow">{eyebrow}</p><h2 className="mt-3 text-4xl font-bold text-navy-900 sm:text-5xl">{title}</h2></div>
-        <Link to="/shop" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 transition-all hover:gap-2">View all <ArrowRight className="h-4 w-4" /></Link>
+        <Link to="/shop" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 transition-all hover:gap-2">{tr('View all')} <ArrowRight className="h-4 w-4" /></Link>
       </Reveal>
       <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
         {items === null ? Array.from({ length: 4 }, (_, i) => <ProductSkeleton key={i} />) : items.map((p, i) => (
@@ -154,6 +158,7 @@ const STEPS = [
 ]
 
 function SetupBuilder() {
+  const tr = useT()
   const [ref, p] = useSectionProgress<HTMLDivElement>()
   const step = Math.min(3, Math.floor(p * 4.2))
   const m = ease(p, 0.0, 0.22), k = ease(p, 0.22, 0.45), ms = ease(p, 0.45, 0.66), up = ease(p, 0.68, 0.9)
@@ -164,13 +169,13 @@ function SetupBuilder() {
         <div className="absolute left-1/2 top-1/2 h-[40rem] w-[40rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-600/20 blur-[140px]" />
         <div className="container-x relative grid items-center gap-8 lg:grid-cols-[1fr_1.3fr]">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[.22em] text-brand-400">Build your setup</p>
-            <h2 className="mt-4 text-4xl font-bold leading-tight sm:text-5xl">Everything for your desk, in one shop.</h2>
+            <p className="text-xs font-bold uppercase tracking-[.22em] text-brand-400">{tr('Build your setup')}</p>
+            <h2 className="mt-4 text-4xl font-bold leading-tight sm:text-5xl">{tr('Everything for your desk, in one shop.')}</h2>
             <div className="mt-8 space-y-3">
               {STEPS.map(({ icon: I, t, d }, i) => (
                 <div key={t} className={`flex gap-4 rounded-2xl border p-4 transition duration-500 ${i === step ? 'border-brand-500/60 bg-white/[.07]' : 'border-transparent opacity-40'}`}>
                   <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${i <= step ? 'bg-brand-600 text-white' : 'bg-white/10 text-slate-400'}`}><I className="h-5 w-5" /></span>
-                  <div><p className="font-display font-semibold">{t}</p>{i === step && <p className="mt-1 text-sm text-slate-300">{d}</p>}</div>
+                  <div><p className="font-display font-semibold">{tr(t)}</p>{i === step && <p className="mt-1 text-sm text-slate-300">{tr(d)}</p>}</div>
                 </div>
               ))}
             </div>
@@ -201,6 +206,7 @@ function SetupBuilder() {
 }
 
 function Services() {
+  const tr = useT()
   return (
     <section className="container-x grid gap-5 py-20 lg:grid-cols-2">
       <Reveal from="left">
@@ -209,9 +215,9 @@ function Services() {
           <TowerArt className="absolute -bottom-10 -right-4 w-40 opacity-90 transition duration-700 group-hover:-translate-y-3 sm:w-48" />
           <div className="relative max-w-[19rem] pb-24 sm:pb-0">
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-600"><Wrench className="h-6 w-6" /></span>
-            <h3 className="mt-6 text-3xl font-bold">Computer repair services</h3>
-            <p className="mt-3 text-slate-300">Slow laptop? Broken screen? Won't charge? Our technicians diagnose and fix every brand — hardware, software and upgrades.</p>
-            <Link to="/services" className="btn-primary mt-8">Book a repair <ArrowRight className="h-4 w-4" /></Link>
+            <h3 className="mt-6 text-3xl font-bold">{tr('Computer repair services')}</h3>
+            <p className="mt-3 text-slate-300">{tr("Slow laptop? Broken screen? Won't charge? Our technicians diagnose and fix every brand — hardware, software and upgrades.")}</p>
+            <Link to="/services" className="btn-primary mt-8">{tr('Book a repair')} <ArrowRight className="h-4 w-4" /></Link>
           </div>
         </div>
       </Reveal>
@@ -220,9 +226,9 @@ function Services() {
           <LaptopArt className="absolute -bottom-10 -right-12 w-52 opacity-90 transition duration-700 group-hover:-translate-y-3 sm:w-64" />
           <div className="relative max-w-[19rem] pb-24 sm:pb-0">
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/15 backdrop-blur"><RefreshCw className="h-6 w-6" /></span>
-            <h3 className="mt-6 text-3xl font-bold">Upgrade your laptop today</h3>
-            <p className="mt-3 text-brand-100">Trade in your old laptop and pay only the difference for a newer, faster one through our exchange programme.</p>
-            <Link to="/services#exchange" className="btn mt-8 bg-white text-brand-700 hover:bg-brand-50">How exchange works <ArrowRight className="h-4 w-4" /></Link>
+            <h3 className="mt-6 text-3xl font-bold">{tr('Upgrade your laptop today')}</h3>
+            <p className="mt-3 text-brand-100">{tr('Trade in your old laptop and pay only the difference for a newer, faster one through our exchange programme.')}</p>
+            <Link to="/services#exchange" className="btn mt-8 bg-white text-brand-700 hover:bg-brand-50">{tr('How exchange works')} <ArrowRight className="h-4 w-4" /></Link>
           </div>
         </div>
       </Reveal>
@@ -231,6 +237,7 @@ function Services() {
 }
 
 function WhyUs() {
+  const tr = useT()
   const items = [
     { i: ShieldCheck, t: 'Genuine & tested', d: 'Every device is checked by our technicians before it leaves the shop.' },
     { i: BadgeCheck, t: 'Honest condition', d: 'New, refurbished or used — clearly labelled, with no surprises.' },
@@ -240,16 +247,16 @@ function WhyUs() {
   return (
     <section className="container-x py-20">
       <Reveal className="mx-auto max-w-2xl text-center">
-        <p className="eyebrow justify-center">Why Loyal Tech</p>
-        <h2 className="mt-3 text-4xl font-bold text-navy-900 sm:text-5xl">Technology you can trust.</h2>
+        <p className="eyebrow justify-center">{tr('Why Loyal Tech')}</p>
+        <h2 className="mt-3 text-4xl font-bold text-navy-900 sm:text-5xl">{tr('Technology you can trust.')}</h2>
       </Reveal>
       <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {items.map(({ i: I, t, d }, n) => (
           <Reveal key={t} delay={n * 100}>
             <div className="card h-full p-7 transition duration-500 hover:-translate-y-1">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-lg shadow-brand-600/30"><I className="h-7 w-7" /></span>
-              <h3 className="mt-6 text-lg font-bold text-navy-900">{t}</h3>
-              <p className="mt-2 text-slate-600">{d}</p>
+              <h3 className="mt-6 text-lg font-bold text-navy-900">{tr(t)}</h3>
+              <p className="mt-2 text-slate-600">{tr(d)}</p>
             </div>
           </Reveal>
         ))}
@@ -259,6 +266,7 @@ function WhyUs() {
 }
 
 function Cta() {
+  const tr = useT()
   const { settings } = useStore()
   return (
     <section className="container-x pb-6 pt-10">
@@ -269,11 +277,11 @@ function Cta() {
           <KeyboardArt className="absolute -bottom-6 -left-10 hidden w-72 -rotate-12 opacity-70 lg:block" />
           <MouseArt className="float-mid absolute bottom-8 right-14 hidden w-16 rotate-12 opacity-80 lg:block" />
           <div className="relative mx-auto max-w-2xl text-center">
-            <h2 className="text-4xl font-bold sm:text-5xl">Can't find what you need?</h2>
-            <p className="mt-4 text-lg text-slate-300">Tell us the model and your budget — we'll send photos and prices straight to your WhatsApp.</p>
+            <h2 className="text-4xl font-bold sm:text-5xl">{tr("Can't find what you need?")}</h2>
+            <p className="mt-4 text-lg text-slate-300">{tr("Tell us the model and your budget — we'll send photos and prices straight to your WhatsApp.")}</p>
             <div className="mt-9 flex flex-wrap justify-center gap-3">
-              <a href={waLink(settings.whatsapp, 'Hello Loyal Tech, I am looking for: ')} target="_blank" rel="noreferrer" className="btn-whatsapp !px-8 !py-4 text-base"><MessageCircle className="h-5 w-5" /> Send a request</a>
-              <Link to="/contact" className="btn-ghost !px-8 !py-4 text-base">Contact us</Link>
+              <a href={waLink(settings.whatsapp, 'Hello Loyal Tech, I am looking for: ')} target="_blank" rel="noreferrer" className="btn-whatsapp !px-8 !py-4 text-base"><MessageCircle className="h-5 w-5" /> {tr('Send a request')}</a>
+              <Link to="/contact" className="btn-ghost !px-8 !py-4 text-base">{tr('Contact us')}</Link>
             </div>
           </div>
         </div>
@@ -283,6 +291,7 @@ function Cta() {
 }
 
 export default function Home() {
+  const tr = useT()
   useTitle('')
   const ratings = useRatings()
   const [featured, setFeatured] = useState<Product[] | null>(null)
@@ -299,10 +308,10 @@ export default function Home() {
     <>
       <Hero />
       <Categories />
-      <ProductRow eyebrow="Hand-picked" title="Featured products" items={featured} ratings={ratings} />
+      <ProductRow eyebrow={tr('Hand-picked')} title={tr('Featured products')} items={featured} ratings={ratings} />
       <SetupBuilder />
       <Services />
-      <ProductRow eyebrow="Just in" title="New arrivals" items={latest} ratings={ratings} />
+      <ProductRow eyebrow={tr('Just in')} title={tr('New arrivals')} items={latest} ratings={ratings} />
       <WhyUs />
       <Cta />
     </>

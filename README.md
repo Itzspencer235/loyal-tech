@@ -83,3 +83,7 @@ Without the key the buttons show a friendly "not switched on yet" message.
 - Add your live domain `https://YOUR-DOMAIN/account` to Authentication → URL Configuration → Redirect URLs.
 
 Phone-number login by SMS is possible later with an SMS provider (Twilio, etc.), which costs per message; for now the phone number is collected on the profile.
+
+## Languages
+
+The customer site is available in **Kinyarwanda, English and French** (switcher in the header; the choice is remembered per device, and the browser language is used on a first visit). Translations live in `web/src/lib/i18n-rw.ts` and `web/src/lib/i18n-fr.ts`, keyed by the English text, so fixing a word means editing one line. Product names and descriptions are shown as Yves writes them. The admin dashboard stays in English.

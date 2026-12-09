@@ -1,3 +1,4 @@
+import { useT } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Check, Inbox, LogOut, Mail, PackageSearch, Phone, ShoppingBag, User } from 'lucide-react'
@@ -23,6 +24,7 @@ function FacebookIcon() {
 }
 
 function SignIn() {
+  const tr = useT()
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [stage, setStage] = useState<'email' | 'code'>('email')
@@ -33,7 +35,7 @@ function SignIn() {
   const oauth = async (provider: 'google' | 'facebook') => {
     setErr('')
     const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo } })
-    if (error) setErr(`${provider === 'google' ? 'Google' : 'Facebook'} sign-in is not available yet. Please use your email.`)
+    if (error) setErr(tr('{provider} sign-in is not available yet. Please use your email.', { provider: provider === 'google' ? 'Google' : 'Facebook' }))
   }
   const sendCode = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('')
@@ -45,7 +47,7 @@ function SignIn() {
     e.preventDefault(); setBusy(true); setErr('')
     const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: 'email' })
     setBusy(false)
-    if (error) setErr('That code is not valid or has expired. Try again.')
+    if (error) setErr(tr('That code is not valid or has expired. Try again.'))
   }
 
   return (
@@ -55,30 +57,30 @@ function SignIn() {
       <Reveal from="zoom" className="relative w-full max-w-md">
         <div className="card p-8 shadow-2xl shadow-brand-600/10">
           <Logo />
-          <h1 className="mt-8 text-3xl font-bold text-navy-900">Welcome</h1>
-          <p className="mt-1 text-slate-500">Sign in to track your orders and requests, and check out faster.</p>
+          <h1 className="mt-8 text-3xl font-bold text-navy-900">{tr('Welcome')}</h1>
+          <p className="mt-1 text-slate-500">{tr('Sign in to track your orders and requests, and check out faster.')}</p>
           <div className="mt-7 space-y-3">
-            <button onClick={() => oauth('google')} className="btn-outline w-full !py-3.5"><GoogleIcon /> Continue with Google</button>
-            <button onClick={() => oauth('facebook')} className="btn w-full !py-3.5 bg-[#1877F2] text-white hover:bg-[#166fe0]"><FacebookIcon /> Continue with Facebook</button>
+            <button onClick={() => oauth('google')} className="btn-outline w-full !py-3.5"><GoogleIcon /> {tr('Continue with Google')}</button>
+            <button onClick={() => oauth('facebook')} className="btn w-full !py-3.5 bg-[#1877F2] text-white hover:bg-[#166fe0]"><FacebookIcon /> {tr('Continue with Facebook')}</button>
           </div>
-          <div className="my-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-slate-400"><span className="h-px flex-1 bg-slate-200" />or with email<span className="h-px flex-1 bg-slate-200" /></div>
+          <div className="my-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-slate-400"><span className="h-px flex-1 bg-slate-200" />{tr('or with email')}<span className="h-px flex-1 bg-slate-200" /></div>
           {stage === 'email' ? (
             <form onSubmit={sendCode} className="space-y-3">
-              <label className="label" htmlFor="si-email">Email address</label>
-              <input id="si-email" type="email" required className="input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label className="label" htmlFor="si-email">{tr('Email address')}</label>
+              <input id="si-email" type="email" required className="input" placeholder={tr('you@example.com')} value={email} onChange={(e) => setEmail(e.target.value)} />
               <button disabled={busy} className="btn-primary w-full !py-3.5"><Mail className="h-4 w-4" /> {busy ? 'Sending…' : 'Email me a sign-in code'}</button>
             </form>
           ) : (
             <form onSubmit={verify} className="space-y-3">
-              <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-700">We sent a 6-digit code to <b>{email}</b>. You can also tap the link in that email.</p>
-              <label className="label" htmlFor="si-code">Code</label>
+              <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-700">{tr('We sent a 6-digit code to {email}. You can also tap the link in that email.', { email })}</p>
+              <label className="label" htmlFor="si-code">{tr('Code')}</label>
               <input id="si-code" inputMode="numeric" autoComplete="one-time-code" required className="input text-center text-2xl font-bold tracking-[.5em]" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
               <button disabled={busy} className="btn-primary w-full !py-3.5">{busy ? 'Checking…' : 'Sign in'}</button>
-              <button type="button" onClick={() => setStage('email')} className="w-full text-sm font-semibold text-slate-500 hover:text-brand-700">Use another email</button>
+              <button type="button" onClick={() => setStage('email')} className="w-full text-sm font-semibold text-slate-500 hover:text-brand-700">{tr('Use another email')}</button>
             </form>
           )}
           {err && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{err}</p>}
-          <p className="mt-6 text-center text-xs text-slate-500">No password needed. You can always order as a guest too.</p>
+          <p className="mt-6 text-center text-xs text-slate-500">{tr('No password needed. You can always order as a guest too.')}</p>
         </div>
       </Reveal>
     </div>
@@ -86,6 +88,7 @@ function SignIn() {
 }
 
 function ProfileForm({ onSaved }: { onSaved?: () => void }) {
+  const tr = useT()
   const { session, profile, refreshProfile, notify } = useStore()
   const [name, setName] = useState(profile?.full_name ?? '')
   const [phone, setPhone] = useState(profile?.phone ?? '')
@@ -94,20 +97,20 @@ function ProfileForm({ onSaved }: { onSaved?: () => void }) {
   useEffect(() => { setName(profile?.full_name ?? ''); setPhone(profile?.phone ?? '') }, [profile])
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!/^[+0-9 ()-]{9,20}$/.test(phone.trim())) return setErr('Please enter a valid phone number, e.g. 078 123 4567.')
+    if (!/^[+0-9 ()-]{9,20}$/.test(phone.trim())) return setErr(tr('Please enter a valid phone number, e.g. 078 123 4567.'))
     setBusy(true); setErr('')
     const { error } = await supabase.from('profiles').upsert({ id: session!.user.id, full_name: name.trim(), phone: phone.trim(), email: session!.user.email ?? profile?.email ?? null })
     setBusy(false)
-    if (error) return setErr('Could not save. Please try again.')
-    await refreshProfile(); notify('Profile saved'); onSaved?.()
+    if (error) return setErr(tr('Could not save. Please try again.'))
+    await refreshProfile(); notify(tr('Profile saved')); onSaved?.()
   }
   return (
     <form onSubmit={save} className="space-y-4">
-      <div><label className="label" htmlFor="pf-name">Full name</label><input id="pf-name" required className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
-      <div><label className="label" htmlFor="pf-phone">Phone / WhatsApp</label><input id="pf-phone" type="tel" required className="input" placeholder="078 000 0000" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
-      <div><label className="label" htmlFor="pf-email">Email</label><input id="pf-email" disabled className="input !bg-slate-50 text-slate-500" value={session?.user.email ?? profile?.email ?? ''} /></div>
+      <div><label className="label" htmlFor="pf-name">{tr('Full name')}</label><input id="pf-name" required className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div><label className="label" htmlFor="pf-phone">{tr('Phone / WhatsApp')}</label><input id="pf-phone" type="tel" required className="input" placeholder="078 000 0000" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+      <div><label className="label" htmlFor="pf-email">{tr('Email')}</label><input id="pf-email" disabled className="input !bg-slate-50 text-slate-500" value={session?.user.email ?? profile?.email ?? ''} /></div>
       {err && <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{err}</p>}
-      <button disabled={busy} className="btn-primary">{busy ? 'Saving…' : <><Check className="h-4 w-4" /> Save</>}</button>
+      <button disabled={busy} className="btn-primary">{busy ? 'Saving…' : <><Check className="h-4 w-4" /> {tr('Save')}</>}</button>
     </form>
   )
 }
@@ -118,6 +121,7 @@ const STATUS: Record<string, string> = {
 }
 
 export default function AccountPage() {
+  const tr = useT()
   useTitle('My account')
   const { session, profile } = useStore()
   const [orders, setOrders] = useState<Order[] | null>(null)
@@ -139,16 +143,16 @@ export default function AccountPage() {
         <Reveal className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <span className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-navy-900 text-2xl font-bold text-white">{(profile?.full_name || session.user.email || '?')[0].toUpperCase()}</span>
-            <div><p className="text-sm text-slate-500">Welcome back</p><h1 className="text-3xl font-bold text-navy-900">{profile?.full_name || 'My account'}</h1></div>
+            <div><p className="text-sm text-slate-500">{tr('Welcome back')}</p><h1 className="text-3xl font-bold text-navy-900">{profile?.full_name || 'My account'}</h1></div>
           </div>
-          <button onClick={() => supabase.auth.signOut()} className="btn-outline"><LogOut className="h-4 w-4" /> Sign out</button>
+          <button onClick={() => supabase.auth.signOut()} className="btn-outline"><LogOut className="h-4 w-4" /> {tr('Sign out')}</button>
         </Reveal>
 
         {needsProfile && (
           <Reveal className="mt-8">
             <div className="card border-brand-200 p-6 sm:p-8">
-              <h2 className="text-xl font-bold text-navy-900">Complete your profile</h2>
-              <p className="mt-1 text-slate-500">Add your name and phone number so we can reach you about orders on WhatsApp.</p>
+              <h2 className="text-xl font-bold text-navy-900">{tr('Complete your profile')}</h2>
+              <p className="mt-1 text-slate-500">{tr('Add your name and phone number so we can reach you about orders on WhatsApp.')}</p>
               <div className="mt-6 max-w-md"><ProfileForm /></div>
             </div>
           </Reveal>
@@ -158,9 +162,9 @@ export default function AccountPage() {
           <div className="space-y-6">
             <Reveal>
               <div className="card p-6">
-                <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900"><ShoppingBag className="h-5 w-5 text-brand-600" /> My orders</h2>
-                {orders === null ? <p className="mt-4 text-sm text-slate-400">Loading…</p> : orders.length === 0 ? (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-5"><p className="text-slate-500">No orders yet.</p><Link to="/shop" className="btn-primary !py-2.5">Start shopping <ArrowRight className="h-4 w-4" /></Link></div>
+                <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900"><ShoppingBag className="h-5 w-5 text-brand-600" /> {tr('My orders')}</h2>
+                {orders === null ? <p className="mt-4 text-sm text-slate-400">{tr('Loading…')}</p> : orders.length === 0 ? (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-5"><p className="text-slate-500">{tr('No orders yet.')}</p><Link to="/shop" className="btn-primary !py-2.5">{tr('Start shopping')} <ArrowRight className="h-4 w-4" /></Link></div>
                 ) : (
                   <div className="mt-4 divide-y divide-slate-100">
                     {orders.map((o) => (
@@ -175,9 +179,9 @@ export default function AccountPage() {
             </Reveal>
             <Reveal>
               <div className="card p-6">
-                <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900"><PackageSearch className="h-5 w-5 text-brand-600" /> My requests</h2>
-                {requests === null ? <p className="mt-4 text-sm text-slate-400">Loading…</p> : requests.length === 0 ? (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-5"><p className="text-slate-500">Looking for something we don't list?</p><Link to="/request" className="btn-dark !py-2.5">Make a request</Link></div>
+                <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900"><PackageSearch className="h-5 w-5 text-brand-600" /> {tr('My requests')}</h2>
+                {requests === null ? <p className="mt-4 text-sm text-slate-400">{tr('Loading…')}</p> : requests.length === 0 ? (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-5"><p className="text-slate-500">{tr("Looking for something we don't list?")}</p><Link to="/request" className="btn-dark !py-2.5">{tr('Make a request')}</Link></div>
                 ) : (
                   <div className="mt-4 divide-y divide-slate-100">
                     {requests.map((r) => (
@@ -193,12 +197,12 @@ export default function AccountPage() {
           </div>
           <Reveal from="right">
             <div className="card p-6">
-              <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900"><User className="h-5 w-5 text-brand-600" /> Profile</h2>
+              <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900"><User className="h-5 w-5 text-brand-600" /> {tr('Profile')}</h2>
               <div className="mt-5"><ProfileForm /></div>
               <div className="mt-6 flex items-center gap-3 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
-                <Phone className="h-5 w-5 shrink-0 text-brand-600" /> Your phone number fills in automatically at checkout and on requests.
+                <Phone className="h-5 w-5 shrink-0 text-brand-600" /> {tr('Your phone number fills in automatically at checkout and on requests.')}
               </div>
-              <Link to="/request" className="mt-3 flex items-center gap-3 rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-navy-900 hover:bg-brand-50"><Inbox className="h-5 w-5 text-brand-600" /> Request a product with a photo <ArrowRight className="ml-auto h-4 w-4" /></Link>
+              <Link to="/request" className="mt-3 flex items-center gap-3 rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-navy-900 hover:bg-brand-50"><Inbox className="h-5 w-5 text-brand-600" /> {tr('Request a product with a photo')} <ArrowRight className="ml-auto h-4 w-4" /></Link>
             </div>
           </Reveal>
         </div>

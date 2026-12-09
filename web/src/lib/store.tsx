@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { useT } from './i18n'
 import { supabase, type Category, type Product, type Profile, type Settings } from './supabase'
 
 export type CartItem = { id: number; name: string; slug: string; price: number; image: string | null; qty: number; stock: number }
@@ -50,6 +51,7 @@ function save(key: string, v: unknown) {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const tr = useT()
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [categories, setCategories] = useState<Category[]>([])
   const [cart, setCart] = useState<CartItem[]>(() => load('lt_cart', []))
@@ -91,8 +93,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (found) return c.map((i) => (i.id === p.id ? { ...i, qty: Math.min(i.qty + qty, p.stock) } : i))
       return [...c, { id: p.id, name: p.name, slug: p.slug, price: p.price, image: p.images[0] ?? null, qty: Math.min(qty, p.stock), stock: p.stock }]
     })
-    notify(`${p.name} added to cart`)
-  }, [notify])
+    notify(tr('{name} added to cart', { name: p.name }))
+  }, [notify, tr])
 
   const value = useMemo<Store>(() => ({
     session,
@@ -109,14 +111,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     toggleWish: (p) => {
       const exists = wishlist.some((w) => w.id === p.id)
       setWishlist((w) => (exists ? w.filter((x) => x.id !== p.id) : [...w, { id: p.id, name: p.name, slug: p.slug, price: p.price, image: p.images[0] ?? null }]))
-      notify(exists ? 'Removed from wishlist' : 'Saved to wishlist')
+      notify(exists ? tr('Removed from wishlist') : tr('Saved to wishlist'))
     },
     inWishlist: (id) => wishlist.some((w) => w.id === id),
     cartCount: cart.reduce((s, i) => s + i.qty, 0),
     cartTotal: cart.reduce((s, i) => s + i.qty * i.price, 0),
     toast,
     notify,
-  }), [session, profile, refreshProfile, settings, categories, cart, wishlist, addToCart, toast, notify])
+  }), [session, profile, refreshProfile, settings, categories, cart, wishlist, addToCart, toast, notify, tr])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

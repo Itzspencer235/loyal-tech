@@ -4,6 +4,7 @@ import { IS_DEMO } from './lib/supabase'
 
 const Router = IS_DEMO ? MemoryRouter : BrowserRouter
 import { StoreProvider } from './lib/store'
+import { LangProvider } from './lib/i18n'
 import Layout from './components/Layout'
 import Home from './pages/Home'
 import Shop from './pages/Shop'
@@ -24,6 +25,7 @@ const AdminSettings = lazy(() => admin().then((m) => ({ default: m.AdminSettings
 
 export default function App() {
   return (
+    <LangProvider>
     <StoreProvider>
       <Router>
         <Suspense fallback={<div className="grid min-h-screen place-items-center"><div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-100 border-t-brand-600" /></div>}>
@@ -57,5 +59,6 @@ export default function App() {
         </Suspense>
       </Router>
     </StoreProvider>
+    </LangProvider>
   )
 }

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { useT } from '../lib/i18n'
 import {
   Heart, HardDrive, Laptop, Monitor, Mouse, ShoppingCart, Smartphone, Star, Tv, Wifi, Package, MessageCircle,
 } from 'lucide-react'
@@ -11,12 +12,13 @@ import { Reveal } from './Motion'
 export const asset = (f: string) => `${import.meta.env.BASE_URL}${f}`
 
 export function Logo({ light = false, compact = false }: { light?: boolean; compact?: boolean }) {
+  const tr = useT()
   return (
-    <Link to="/" className="flex items-center gap-2.5" aria-label="Loyal Tech home">
+    <Link to="/" className="flex items-center gap-2.5" aria-label={tr('Loyal Tech home')}>
       <img src={asset('logo-mark.webp')} alt="" className={compact ? 'h-9 w-auto' : 'h-11 w-auto sm:h-12'} />
       <span className="leading-none">
         <span className={`block font-brand text-[15px] sm:text-[17px] ${light ? 'text-white' : 'text-navy-900'}`}>LOYAL<span className={light ? 'text-brand-400' : 'text-brand-600'}> TECH</span></span>
-        <span className={`mt-1.5 block text-[9px] font-semibold uppercase tracking-[.28em] ${light ? 'text-slate-400' : 'text-slate-500'}`}>Computer solutions</span>
+        <span className={`mt-1.5 block text-[9px] font-semibold uppercase tracking-[.28em] ${light ? 'text-slate-400' : 'text-slate-500'}`}>{tr('Computer solutions')}</span>
       </span>
     </Link>
   )
@@ -48,6 +50,7 @@ export function Stars({ value, size = 16 }: { value: number; size?: number }) {
 }
 
 export function ProductCard({ p, rating }: { p: Product; rating?: { avg_rating: number; review_count: number } }) {
+  const tr = useT()
   const { addToCart, toggleWish, inWishlist, settings } = useStore()
   const wished = inWishlist(p.id)
   const discount = p.old_price && p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0
@@ -60,11 +63,11 @@ export function ProductCard({ p, rating }: { p: Product; rating?: { avg_rating: 
         </Link>
         <div className="absolute left-2 top-2 flex flex-col items-start gap-1.5 sm:left-3 sm:top-3">
           {discount > 0 && <span className="rounded-full bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white">-{discount}%</span>}
-          {p.condition !== 'new' && <span className="rounded-full bg-navy-900/90 px-2.5 py-1 text-[11px] font-semibold text-white">{conditionLabel[p.condition]}</span>}
+          {p.condition !== 'new' && <span className="rounded-full bg-navy-900/90 px-2.5 py-1 text-[11px] font-semibold text-white">{tr(conditionLabel[p.condition])}</span>}
         </div>
         <button
           onClick={() => toggleWish(p)}
-          aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
+          aria-label={wished ? tr('Remove from wishlist') : tr('Add to wishlist')}
           className={`absolute right-2 top-2 grid h-8 w-8 sm:right-3 sm:top-3 sm:h-9 sm:w-9 place-items-center rounded-full border bg-white/95 shadow-sm transition ${wished ? 'border-red-200 text-red-500' : 'border-slate-200 text-slate-500 hover:text-red-500'}`}
         >
           <Heart className={`h-4 w-4 ${wished ? 'fill-red-500' : ''}`} />
@@ -84,11 +87,11 @@ export function ProductCard({ p, rating }: { p: Product; rating?: { avg_rating: 
         </div>
         <div className="flex gap-2">
           <button disabled={p.stock < 1} onClick={() => addToCart(p)} className="btn-dark flex-1 !gap-1.5 !rounded-xl !px-2 !py-2.5 !text-xs sm:!px-3 sm:!text-sm group-hover:bg-brand-600">
-            <ShoppingCart className="h-4 w-4" /> {p.stock < 1 ? 'Sold out' : <><span className="sm:hidden">Add</span><span className="hidden sm:inline">Add to cart</span></>}
+            <ShoppingCart className="h-4 w-4" /> {p.stock < 1 ? 'Sold out' : <><span className="sm:hidden">{tr('Add')}</span><span className="hidden sm:inline">{tr('Add to cart')}</span></>}
           </button>
           <a
             href={waLink(settings.whatsapp, `Hello Loyal Tech, is the ${p.name} (${rwf(p.price)}) available?`)}
-            target="_blank" rel="noreferrer" aria-label="Ask on WhatsApp"
+            target="_blank" rel="noreferrer" aria-label={tr('Ask on WhatsApp')}
             className="grid w-10 shrink-0 place-items-center rounded-xl bg-[#25D366]/10 sm:w-11 text-[#128C7E] transition hover:bg-[#25D366] hover:text-white"
           >
             <MessageCircle className="h-5 w-5" />

@@ -1,3 +1,4 @@
+import { useT } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Check, ChevronRight, Heart, Minus, MessageCircle, PackageX, Plus, ShieldCheck, ShoppingCart, Star, Truck, RefreshCw } from 'lucide-react'
@@ -8,6 +9,7 @@ import { conditionLabel, rwf, timeAgo, waLink } from '../lib/format'
 import { Empty, ProductCard, ProductImage, Stars } from '../components/ui'
 
 function ReviewForm({ productId, onDone }: { productId: number; onDone: () => void }) {
+  const tr = useT()
   const [rating, setRating] = useState(0)
   const [hover, setHover] = useState(0)
   const [name, setName] = useState('')
@@ -17,20 +19,20 @@ function ReviewForm({ productId, onDone }: { productId: number; onDone: () => vo
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!rating) return setErr('Please choose a star rating.')
-    if (name.trim().length < 2) return setErr('Please enter your name.')
+    if (!rating) return setErr(tr('Please choose a star rating.'))
+    if (name.trim().length < 2) return setErr(tr('Please enter your name.'))
     setBusy(true); setErr('')
     const { error } = await supabase.from('reviews').insert({ product_id: productId, rating, name: name.trim(), comment: comment.trim() || null })
     setBusy(false)
-    if (error) return setErr('Could not submit your review. Please try again.')
+    if (error) return setErr(tr('Could not submit your review. Please try again.'))
     onDone()
   }
 
   return (
     <form onSubmit={submit} className="card space-y-4 p-6">
-      <h3 className="text-lg font-bold">Write a review</h3>
+      <h3 className="text-lg font-bold">{tr('Write a review')}</h3>
       <div>
-        <span className="label">Your rating</span>
+        <span className="label">{tr('Your rating')}</span>
         <div className="flex gap-1" onMouseLeave={() => setHover(0)}>
           {[1, 2, 3, 4, 5].map((i) => (
             <button type="button" key={i} onClick={() => setRating(i)} onMouseEnter={() => setHover(i)} aria-label={`${i} stars`}>
@@ -39,16 +41,17 @@ function ReviewForm({ productId, onDone }: { productId: number; onDone: () => vo
           ))}
         </div>
       </div>
-      <div><label className="label" htmlFor="rv-name">Name</label><input id="rv-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></div>
-      <div><label className="label" htmlFor="rv-c">Your experience (optional)</label><textarea id="rv-c" className="input min-h-28" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} /></div>
+      <div><label className="label" htmlFor="rv-name">{tr('Name')}</label><input id="rv-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></div>
+      <div><label className="label" htmlFor="rv-c">{tr('Your experience (optional)')}</label><textarea id="rv-c" className="input min-h-28" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} /></div>
       {err && <p className="text-sm font-medium text-red-600">{err}</p>}
       <button disabled={busy} className="btn-dark w-full">{busy ? 'Submitting…' : 'Submit review'}</button>
-      <p className="text-xs text-slate-500">Reviews appear after a quick check by our team.</p>
+      <p className="text-xs text-slate-500">{tr('Reviews appear after a quick check by our team.')}</p>
     </form>
   )
 }
 
 export default function ProductPage() {
+  const tr = useT()
   const { slug } = useParams()
   const { addToCart, toggleWish, inWishlist, settings } = useStore()
   const [p, setP] = useState<Product | null | undefined>(undefined)
@@ -75,19 +78,19 @@ export default function ProductPage() {
   }, [slug])
 
   if (p === undefined) return <div className="container-x py-24"><div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-brand-100 border-t-brand-600" /></div>
-  if (p === null) return <div className="container-x py-24"><Empty icon={PackageX} title="Product not found" text="This product may have been sold out or removed." action={<Link to="/shop" className="btn-dark">Back to shop</Link>} /></div>
+  if (p === null) return <div className="container-x py-24"><Empty icon={PackageX} title={tr('Product not found')} text={tr('This product may have been sold out or removed.')} action={<Link to="/shop" className="btn-dark">{tr('Back to shop')}</Link>} /></div>
 
   const avg = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0
   const discount = p.old_price && p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0
   const wished = inWishlist(p.id)
   const specs = (p.specs ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
-  const waText = `Hello Loyal Tech, I'm interested in:\n*${p.name}*\nPrice: ${rwf(p.price)}\nQty: ${qty}\n${window.location.href}`
+  const waText = `${tr("Hello Loyal Tech, I'm interested in:")}\n*${p.name}*\n${tr('Price')}: ${rwf(p.price)}\n${tr('Qty')}: ${qty}\n${window.location.href}`
 
   return (
     <div className="container-x py-8">
       <nav className="flex flex-wrap items-center gap-1 text-sm text-slate-500">
-        <Link to="/" className="hover:text-brand-700">Home</Link><ChevronRight className="h-4 w-4" />
-        <Link to="/shop" className="hover:text-brand-700">Shop</Link><ChevronRight className="h-4 w-4" />
+        <Link to="/" className="hover:text-brand-700">{tr('Home')}</Link><ChevronRight className="h-4 w-4" />
+        <Link to="/shop" className="hover:text-brand-700">{tr('Shop')}</Link><ChevronRight className="h-4 w-4" />
         {p.categories && <><Link to={`/shop?category=${p.categories.slug}`} className="hover:text-brand-700">{p.categories.name}</Link><ChevronRight className="h-4 w-4" /></>}
         <span className="truncate text-slate-800">{p.name}</span>
       </nav>
@@ -112,11 +115,11 @@ export default function ProductPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             {p.brand && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-600">{p.brand}</span>}
-            <span className={`rounded-full px-3 py-1 text-xs font-bold ${p.condition === 'new' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>{conditionLabel[p.condition]}</span>
+            <span className={`rounded-full px-3 py-1 text-xs font-bold ${p.condition === 'new' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>{tr(conditionLabel[p.condition])}</span>
           </div>
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-navy-900 sm:text-4xl">{p.name}</h1>
           <button onClick={() => setTab('reviews')} className="mt-3 flex items-center gap-2 text-sm text-slate-600">
-            <Stars value={avg} /> {reviews.length ? `${avg.toFixed(1)} · ${reviews.length} review${reviews.length > 1 ? 's' : ''}` : 'No reviews yet — be the first'}
+            <Stars value={avg} /> {reviews.length ? `${avg.toFixed(1)} · ${tr(reviews.length > 1 ? '{n} reviews' : '{n} review', { n: reviews.length })}` : tr('No reviews yet — be the first')}
           </button>
           <div className="mt-6 flex items-baseline gap-3">
             <span className="text-4xl font-extrabold text-navy-900">{rwf(p.price)}</span>
@@ -124,33 +127,33 @@ export default function ProductPage() {
           </div>
           <p className={`mt-3 flex items-center gap-2 text-sm font-semibold ${p.stock > 0 ? 'text-green-700' : 'text-red-600'}`}>
             <span className={`h-2 w-2 rounded-full ${p.stock > 0 ? 'bg-green-500' : 'bg-red-500'}`} />
-            {p.stock > 0 ? (p.stock <= 3 ? `Only ${p.stock} left in stock` : 'In stock') : 'Out of stock — ask us for availability'}
+            {p.stock > 0 ? (p.stock <= 3 ? tr('Only {n} left in stock', { n: p.stock }) : tr('In stock')) : tr('Out of stock — ask us for availability')}
           </p>
           {p.description && <p className="mt-6 leading-relaxed text-slate-600">{p.description}</p>}
 
           {p.stock > 0 && (
             <div className="mt-8 flex items-center gap-4">
-              <span className="text-sm font-semibold text-slate-700">Quantity</span>
+              <span className="text-sm font-semibold text-slate-700">{tr('Quantity')}</span>
               <div className="flex items-center rounded-xl border border-slate-300 bg-white">
-                <button onClick={() => setQty((q) => Math.max(1, q - 1))} className="grid h-11 w-11 place-items-center" aria-label="Decrease"><Minus className="h-4 w-4" /></button>
+                <button onClick={() => setQty((q) => Math.max(1, q - 1))} className="grid h-11 w-11 place-items-center" aria-label={tr('Decrease')}><Minus className="h-4 w-4" /></button>
                 <span className="w-10 text-center font-bold">{qty}</span>
-                <button onClick={() => setQty((q) => Math.min(p.stock, q + 1))} className="grid h-11 w-11 place-items-center" aria-label="Increase"><Plus className="h-4 w-4" /></button>
+                <button onClick={() => setQty((q) => Math.min(p.stock, q + 1))} className="grid h-11 w-11 place-items-center" aria-label={tr('Increase')}><Plus className="h-4 w-4" /></button>
               </div>
             </div>
           )}
 
           <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-            <button disabled={p.stock < 1} onClick={() => addToCart(p, qty)} className="btn-primary !py-3.5"><ShoppingCart className="h-5 w-5" /> Add to cart</button>
-            <a href={waLink(settings.whatsapp, waText)} target="_blank" rel="noreferrer" className="btn-whatsapp !py-3.5"><MessageCircle className="h-5 w-5" /> Order on WhatsApp</a>
-            <button onClick={() => toggleWish(p)} className={`btn-outline !py-3.5 ${wished ? '!border-red-200 !text-red-500' : ''}`} aria-label="Wishlist">
+            <button disabled={p.stock < 1} onClick={() => addToCart(p, qty)} className="btn-primary !py-3.5"><ShoppingCart className="h-5 w-5" /> {tr('Add to cart')}</button>
+            <a href={waLink(settings.whatsapp, waText)} target="_blank" rel="noreferrer" className="btn-whatsapp !py-3.5"><MessageCircle className="h-5 w-5" /> {tr('Order on WhatsApp')}</a>
+            <button onClick={() => toggleWish(p)} className={`btn-outline !py-3.5 ${wished ? '!border-red-200 !text-red-500' : ''}`} aria-label={tr('Wishlist')}>
               <Heart className={`h-5 w-5 ${wished ? 'fill-red-500' : ''}`} />
             </button>
           </div>
 
           <div className="mt-8 grid gap-3 rounded-2xl bg-slate-100/70 p-5 text-sm sm:grid-cols-3">
-            <span className="flex items-center gap-2 font-medium text-slate-700"><ShieldCheck className="h-5 w-5 text-brand-600" /> Tested & genuine</span>
-            <span className="flex items-center gap-2 font-medium text-slate-700"><Truck className="h-5 w-5 text-brand-600" /> Kigali delivery</span>
-            <span className="flex items-center gap-2 font-medium text-slate-700"><RefreshCw className="h-5 w-5 text-brand-600" /> Exchange accepted</span>
+            <span className="flex items-center gap-2 font-medium text-slate-700"><ShieldCheck className="h-5 w-5 text-brand-600" /> {tr('Tested & genuine')}</span>
+            <span className="flex items-center gap-2 font-medium text-slate-700"><Truck className="h-5 w-5 text-brand-600" /> {tr('Kigali delivery')}</span>
+            <span className="flex items-center gap-2 font-medium text-slate-700"><RefreshCw className="h-5 w-5 text-brand-600" /> {tr('Exchange accepted')}</span>
           </div>
         </div>
       </div>
@@ -159,7 +162,7 @@ export default function ProductPage() {
         <div className="flex gap-2 border-b border-slate-200">
           {(['specs', 'reviews'] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-5 py-3 text-sm font-bold ${tab === t ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-              {t === 'specs' ? 'Specifications' : `Reviews (${reviews.length})`}
+              {t === 'specs' ? tr('Specifications') : `${tr('Reviews')} (${reviews.length})`}
             </button>
           ))}
         </div>
@@ -173,7 +176,7 @@ export default function ProductPage() {
                   {v.length ? <><span className="w-40 shrink-0 font-semibold text-slate-700">{k}</span><span className="text-slate-600">{v.join(':').trim()}</span></> : <span className="text-slate-700">{s}</span>}
                 </div>
               )
-            }) : <p className="px-6 py-5 text-sm text-slate-500">Ask us on WhatsApp for full specifications.</p>}
+            }) : <p className="px-6 py-5 text-sm text-slate-500">{tr('Ask us on WhatsApp for full specifications.')}</p>}
           </div>
         ) : (
           <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_380px]">
@@ -181,10 +184,10 @@ export default function ProductPage() {
               {reviews.length > 0 && (
                 <div className="card flex items-center gap-6 p-6">
                   <span className="text-5xl font-extrabold text-navy-900">{avg.toFixed(1)}</span>
-                  <div><Stars value={avg} size={20} /><p className="mt-1 text-sm text-slate-500">Based on {reviews.length} review{reviews.length > 1 ? 's' : ''}</p></div>
+                  <div><Stars value={avg} size={20} /><p className="mt-1 text-sm text-slate-500">{tr(reviews.length > 1 ? 'Based on {n} reviews' : 'Based on {n} review', { n: reviews.length })}</p></div>
                 </div>
               )}
-              {reviews.length === 0 && <p className="card p-6 text-slate-500">No reviews yet. Bought this product? Share your experience.</p>}
+              {reviews.length === 0 && <p className="card p-6 text-slate-500">{tr('No reviews yet. Bought this product? Share your experience.')}</p>}
               {reviews.map((r) => (
                 <div key={r.id} className="card p-6">
                   <div className="flex items-center justify-between">
@@ -199,7 +202,7 @@ export default function ProductPage() {
               ))}
             </div>
             {submitted ? (
-              <div className="card flex flex-col items-center p-8 text-center"><span className="grid h-14 w-14 place-items-center rounded-full bg-green-50 text-green-600"><Check className="h-7 w-7" /></span><h3 className="mt-4 text-lg font-bold">Thank you!</h3><p className="mt-1 text-sm text-slate-500">Your review will appear once approved.</p></div>
+              <div className="card flex flex-col items-center p-8 text-center"><span className="grid h-14 w-14 place-items-center rounded-full bg-green-50 text-green-600"><Check className="h-7 w-7" /></span><h3 className="mt-4 text-lg font-bold">{tr('Thank you!')}</h3><p className="mt-1 text-sm text-slate-500">{tr('Your review will appear once approved.')}</p></div>
             ) : <ReviewForm productId={p.id} onDone={() => setSubmitted(true)} />}
           </div>
         )}
@@ -207,7 +210,7 @@ export default function ProductPage() {
 
       {related.length > 0 && (
         <section className="mt-16">
-          <h2 className="text-2xl font-extrabold tracking-tight text-navy-900">You may also like</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight text-navy-900">{tr('You may also like')}</h2>
           <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">{related.map((r) => <ProductCard key={r.id} p={r} />)}</div>
         </section>
       )}
