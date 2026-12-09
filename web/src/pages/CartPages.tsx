@@ -22,7 +22,7 @@ export function CartPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Cart" title="Your shopping cart" />
+      <PageHeader art="none" eyebrow="Cart" title="Your shopping cart" />
       <div className="container-x py-10">
         {cart.length === 0 ? (
           <Empty icon={ShoppingCart} title="Your cart is empty" text="Browse our laptops, accessories and more — add items to your cart to order." action={<Link to="/shop" className="btn-primary">Start shopping</Link>} />
@@ -94,7 +94,7 @@ export function CheckoutPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Checkout" title="Complete your order" text="No online payment needed — we'll call or WhatsApp you to confirm and arrange payment." />
+      <PageHeader art="none" eyebrow="Checkout" title="Complete your order" text="No online payment needed — we'll call or WhatsApp you to confirm and arrange payment." />
       <form onSubmit={submit} className="container-x grid gap-8 py-10 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
           <div className="card space-y-5 p-6">
@@ -182,7 +182,7 @@ export function WishlistPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Wishlist" title="Saved for later" text="Keep track of the products you love and come back to them anytime." />
+      <PageHeader art="none" eyebrow="Wishlist" title="Saved for later" text="Keep track of the products you love and come back to them anytime." />
       <div className="container-x py-10">
         {wishlist.length === 0 ? (
           <Empty icon={Heart} title="Your wishlist is empty" text="Tap the heart on any product to save it here." action={<Link to="/shop" className="btn-primary">Browse products</Link>} />

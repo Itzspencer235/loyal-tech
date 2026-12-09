@@ -4,6 +4,7 @@ import { CheckCircle2, Clock, Heart, Mail, MapPin, Menu, MessageCircle, Phone, S
 import { useStore } from '../lib/store'
 import { waLink } from '../lib/format'
 import { Instagram, Logo } from './ui'
+import { useScrollY } from './Motion'
 
 const NAV = [
   { to: '/shop', label: 'Shop' },
@@ -19,6 +20,7 @@ function Header() {
   const [q, setQ] = useState('')
   const nav = useNavigate()
   const loc = useLocation()
+  const scrolled = useScrollY() > 24
   useEffect(() => { setOpen(false) }, [loc.pathname])
 
   const submit = (e: React.FormEvent) => {
@@ -29,13 +31,13 @@ function Header() {
   return (
     <header className="sticky top-0 z-40">
       {settings.announcement && (
-        <div className="bg-navy-950 text-center text-xs font-medium text-slate-300">
+        <div className="bg-gradient-to-r from-navy-950 via-navy-800 to-navy-950 text-center text-xs font-medium text-slate-300">
           <div className="container-x flex items-center justify-center gap-2 py-2">
             <CheckCircle2 className="h-3.5 w-3.5 text-brand-500" /> {settings.announcement}
           </div>
         </div>
       )}
-      <div className="border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className={`border-b bg-white/85 backdrop-blur-xl transition-shadow duration-300 ${scrolled ? 'border-slate-200 shadow-[0_8px_30px_-12px_rgba(15,23,42,.18)]' : 'border-transparent'}`}>
         <div className="container-x flex h-[72px] items-center gap-4">
           <Logo />
           <form onSubmit={submit} className="relative mx-4 hidden flex-1 md:block lg:mx-10">
@@ -59,15 +61,15 @@ function Header() {
         <nav className="hidden border-t border-slate-100 lg:block">
           <div className="container-x flex h-12 items-center gap-1">
             {NAV.map((n) => (
-              <NavLink key={n.to} to={n.to} className={({ isActive }) => `rounded-lg px-3.5 py-2 text-sm font-semibold transition ${isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-700 hover:text-brand-700'}`}>
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => `relative whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${isActive ? 'bg-navy-900 text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-navy-900'}`}>
                 {n.label}
               </NavLink>
             ))}
             <span className="mx-2 h-5 w-px bg-slate-200" />
-            {categories.slice(0, 5).map((c) => (
-              <Link key={c.id} to={`/shop?category=${c.slug}`} className="px-2.5 py-2 text-sm text-slate-500 hover:text-brand-700">{c.name}</Link>
+            {categories.slice(0, 4).map((c, i) => (
+              <Link key={c.id} to={`/shop?category=${c.slug}`} className={`whitespace-nowrap px-2.5 py-2 text-sm text-slate-500 hover:text-brand-700 ${i > 2 ? 'hidden xl:block' : ''}`}>{c.name}</Link>
             ))}
-            <a href={`tel:${settings.phone.replace(/\s/g, '')}`} className="ml-auto flex items-center gap-2 text-sm font-semibold text-navy-900">
+            <a href={`tel:${settings.phone.replace(/\s/g, '')}`} className="ml-auto hidden items-center gap-2 whitespace-nowrap text-sm font-semibold text-navy-900 xl:flex">
               <Phone className="h-4 w-4 text-brand-600" /> {settings.phone}
             </a>
           </div>
@@ -96,8 +98,10 @@ function Header() {
 function Footer() {
   const { settings, categories } = useStore()
   return (
-    <footer className="mt-20 bg-navy-950 text-slate-400">
-      <div className="container-x grid gap-10 py-16 sm:grid-cols-2 lg:grid-cols-4">
+    <footer className="relative mt-24 overflow-hidden bg-navy-950 text-slate-400">
+      <div className="hero-grid absolute inset-0 opacity-60" />
+      <div className="absolute -top-32 left-1/2 h-64 w-[40rem] -translate-x-1/2 rounded-full bg-brand-600/20 blur-[100px]" />
+      <div className="container-x relative grid gap-10 py-16 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Logo light />
           <p className="mt-5 text-sm leading-relaxed">Every brand of computer, under one roof. Genuine laptops, accessories and expert repairs in Kigali, Rwanda.</p>
@@ -134,7 +138,7 @@ function Footer() {
           </ul>
         </div>
       </div>
-      <div className="border-t border-white/10">
+      <div className="relative border-t border-white/10">
         <div className="container-x flex flex-col items-center justify-between gap-2 py-6 text-xs sm:flex-row">
           <span>© {new Date().getFullYear()} Loyal Tech. All rights reserved.</span>
           <span>Prices in Rwandan Francs (RWF) · <Link to="/admin" className="hover:text-white">Staff login</Link></span>
@@ -156,7 +160,7 @@ export default function Layout() {
       <a
         href={waLink(settings.whatsapp, 'Hello Loyal Tech, I would like some help.')}
         target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp"
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#25D366] py-3.5 pl-4 pr-5 font-semibold text-white shadow-xl shadow-green-700/30 transition hover:scale-105"
+        className="pulse-ring fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#25D366] py-3.5 pl-4 pr-5 font-semibold text-white shadow-xl shadow-green-700/30 transition hover:scale-105"
       >
         <svg viewBox="0 0 24 24" className="h-6 w-6 fill-white"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1-.3-.1-.5-.1-.7.1-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3zM12 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4C2.7 15.6 2.2 13.8 2.2 12 2.2 6.6 6.6 2.2 12 2.2c2.6 0 5.1 1 6.9 2.9 1.8 1.8 2.9 4.3 2.9 6.9 0 5.4-4.4 9.8-9.8 9.8zm8.4-18.2C18.1 1.3 15.1 0 12 0 5.4 0 0 5.4 0 12c0 2.1.6 4.2 1.6 6L0 24l6.2-1.6c1.8 1 3.8 1.5 5.8 1.5 6.6 0 12-5.4 12-12 0-3.2-1.2-6.2-3.6-8.4z" /></svg>
         <span className="hidden sm:inline">WhatsApp us</span>

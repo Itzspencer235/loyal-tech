@@ -8,7 +8,8 @@ import { useStore } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { waLink } from '../lib/format'
 import { callStorefront, IS_DEMO } from '../lib/supabase'
-import { Empty, Instagram, PageHeader } from '../components/ui'
+import { Empty, Instagram, PageHeader, asset } from '../components/ui'
+import { Reveal } from '../components/Motion'
 
 const SERVICES = [
   { icon: Wrench, t: 'Hardware repair', d: 'Screens, keyboards, hinges, charging ports, batteries and motherboard faults for all major laptop and desktop brands.' },
@@ -24,16 +25,16 @@ export function ServicesPage() {
   const { settings } = useStore()
   return (
     <>
-      <PageHeader eyebrow="Services" title="Expert computer repairs & IT services" text="From a cracked screen to a full office setup — our technicians handle every brand, with honest diagnosis before any work begins." />
+      <PageHeader art="monitor" eyebrow="Services" title="Expert computer repairs & IT services" text="From a cracked screen to a full office setup — our technicians handle every brand, with honest diagnosis before any work begins." />
       <section className="container-x py-16">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map(({ icon: Icon, t, d }) => (
-            <div key={t} className="card group p-7 transition hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-xl hover:shadow-slate-200/60">
+          {SERVICES.map(({ icon: Icon, t, d }, n) => (
+            <Reveal key={t} delay={(n % 3) * 100}><div className="card group h-full p-7 transition hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-xl hover:shadow-slate-200/60">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-600 transition group-hover:bg-brand-600 group-hover:text-white"><Icon className="h-7 w-7" /></span>
               <h3 className="mt-5 text-lg font-bold text-navy-900">{t}</h3>
               <p className="mt-2 leading-relaxed text-slate-600">{d}</p>
               <a href={waLink(settings.whatsapp, `Hello Loyal Tech, I need help with: ${t}.`)} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline">Ask for a quote <ArrowRight className="h-4 w-4" /></a>
-            </div>
+            </div></Reveal>
           ))}
         </div>
       </section>
@@ -82,7 +83,10 @@ export function AboutPage() {
   useTitle('About us')
   return (
     <>
-      <PageHeader eyebrow="About Loyal Tech" title="Your trusted computer partner in Rwanda" text="We help students, professionals and businesses get the right technology at the right price — and keep it running." />
+      <PageHeader art="laptop" eyebrow="About Loyal Tech" title="Your trusted computer partner in Rwanda" text="We help students, professionals and businesses get the right technology at the right price — and keep it running." />
+      <section className="container-x -mt-8 relative">
+        <Reveal from="zoom"><div className="card overflow-hidden p-4 sm:p-8"><img src={asset('banner.webp')} alt="Loyal Tech — any brand of computer available here" className="mx-auto w-full max-w-4xl" /></div></Reveal>
+      </section>
       <section className="container-x grid items-center gap-12 py-16 lg:grid-cols-2">
         <div>
           <p className="eyebrow">Our story</p>
@@ -150,16 +154,16 @@ export function FaqPage() {
   const [open, setOpen] = useState<number | null>(0)
   return (
     <>
-      <PageHeader eyebrow="Help centre" title="Frequently asked questions" text="Everything you need to know about ordering, delivery, payment and repairs." />
+      <PageHeader art="keyboard" eyebrow="Help centre" title="Frequently asked questions" text="Everything you need to know about ordering, delivery, payment and repairs." />
       <section className="container-x max-w-3xl py-16">
         <div className="space-y-3">
           {FAQS.map(([q, a], i) => (
-            <div key={q} className="card overflow-hidden">
+            <Reveal key={q} delay={i * 50}><div className="card overflow-hidden">
               <button onClick={() => setOpen(open === i ? null : i)} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left font-semibold text-navy-900">
                 {q}<ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 transition ${open === i ? 'rotate-180' : ''}`} />
               </button>
               {open === i && <p className="px-6 pb-6 leading-relaxed text-slate-600">{a}</p>}
-            </div>
+            </div></Reveal>
           ))}
         </div>
         <div className="card mt-10 flex flex-col items-center gap-4 p-8 text-center sm:flex-row sm:text-left">
@@ -199,7 +203,7 @@ export function ContactPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Contact" title="Let's talk" text="Questions about a product, a repair or a bulk order? Reach us on any channel — we're happy to help." />
+      <PageHeader art="keyboard" eyebrow="Contact" title="Let's talk" text="Questions about a product, a repair or a bulk order? Reach us on any channel — we're happy to help." />
       <section className="container-x -mt-10 relative grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(({ icon: Icon, t, v, href, c }) => (
           <a key={t} href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noreferrer" className="card flex items-center gap-4 p-5 shadow-lg shadow-slate-200/50 transition hover:-translate-y-0.5 hover:border-brand-500">

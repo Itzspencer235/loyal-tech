@@ -5,16 +5,18 @@ import {
 import type { Product } from '../lib/supabase'
 import { useStore } from '../lib/store'
 import { conditionLabel, rwf, waLink } from '../lib/format'
+import { DeviceFor, LaptopArt, MonitorArt, KeyboardArt, MouseArt } from './Devices'
+import { Reveal } from './Motion'
 
-export function Logo({ light = false }: { light?: boolean }) {
+export const asset = (f: string) => `${import.meta.env.BASE_URL}${f}`
+
+export function Logo({ light = false, compact = false }: { light?: boolean; compact?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2.5" aria-label="Loyal Tech home">
-      <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-navy-900 shadow-md shadow-brand-600/30">
-        <svg viewBox="0 0 64 64" className="h-6 w-6"><path d="M18 14h8v26h18v8H18z" fill="#fff" /><path d="M34 14h14v7H34z" fill="#93c5fd" /></svg>
-      </span>
+      <img src={asset('logo-mark.webp')} alt="" className={compact ? 'h-9 w-auto' : 'h-11 w-auto sm:h-12'} />
       <span className="leading-none">
-        <span className={`block text-lg font-extrabold tracking-wide ${light ? 'text-white' : 'text-navy-900'}`}>LOYAL TECH</span>
-        <span className={`block text-[10px] font-semibold uppercase tracking-[.2em] ${light ? 'text-brand-100/70' : 'text-slate-500'}`}>Computer solutions</span>
+        <span className={`block font-brand text-[15px] sm:text-[17px] ${light ? 'text-white' : 'text-navy-900'}`}>LOYAL<span className={light ? 'text-brand-400' : 'text-brand-600'}> TECH</span></span>
+        <span className={`mt-1.5 block text-[9px] font-semibold uppercase tracking-[.28em] ${light ? 'text-slate-400' : 'text-slate-500'}`}>Computer solutions</span>
       </span>
     </Link>
   )
@@ -28,10 +30,9 @@ export const categoryIcon = (slug?: string | null) => (slug && ICONS[slug]) || P
 export function ProductImage({ product, className = '' }: { product: Pick<Product, 'images' | 'name'> & { categories?: { slug: string } | null }; className?: string }) {
   const src = product.images?.[0]
   if (src) return <img src={src} alt={product.name} loading="lazy" className={`h-full w-full object-contain ${className}`} />
-  const Icon = categoryIcon(product.categories?.slug)
   return (
-    <div className={`grid h-full w-full place-items-center bg-gradient-to-br from-slate-100 to-brand-50 ${className}`}>
-      <Icon className="h-14 w-14 text-brand-600/40" strokeWidth={1.3} />
+    <div className={`grid h-full w-full place-items-center ${className}`}>
+      <DeviceFor slug={product.categories?.slug} name={product.name} className="h-[78%] w-[78%] object-contain drop-shadow-xl" />
     </div>
   )
 }
@@ -51,10 +52,11 @@ export function ProductCard({ p, rating }: { p: Product; rating?: { avg_rating: 
   const wished = inWishlist(p.id)
   const discount = p.old_price && p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0
   return (
-    <div className="group card flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-xl hover:shadow-slate-200/70">
-      <div className="relative aspect-[4/3] overflow-hidden bg-white">
+    <div className="group card flex flex-col overflow-hidden transition duration-500 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-brand-600/10">
+      <div className="relative aspect-[4/3] overflow-hidden bg-[radial-gradient(ellipse_at_50%_35%,#ffffff_0%,#eef3fb_60%,#e2e9f5_100%)]">
+        <div className="absolute inset-x-8 bottom-3 h-6 rounded-full bg-brand-500/0 blur-2xl transition duration-500 group-hover:bg-brand-500/25" />
         <Link to={`/product/${p.slug}`} className="block h-full p-3 sm:p-4">
-          <ProductImage product={p} className="transition duration-500 group-hover:scale-105" />
+          <ProductImage product={p} className="transition duration-700 group-hover:-translate-y-1 group-hover:scale-[1.06]" />
         </Link>
         <div className="absolute left-2 top-2 flex flex-col items-start gap-1.5 sm:left-3 sm:top-3">
           {discount > 0 && <span className="rounded-full bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white">-{discount}%</span>}
@@ -77,11 +79,11 @@ export function ProductCard({ p, rating }: { p: Product; rating?: { avg_rating: 
         </div>
         <Link to={`/product/${p.slug}`} className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 sm:text-base hover:text-brand-700">{p.name}</Link>
         <div className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-1">
-          <span className="text-base font-extrabold text-navy-900 sm:text-lg">{rwf(p.price)}</span>
+          <span className="font-display text-base font-bold text-navy-900 sm:text-lg">{rwf(p.price)}</span>
           {discount > 0 && <span className="text-xs text-slate-400 line-through">{rwf(p.old_price!)}</span>}
         </div>
         <div className="flex gap-2">
-          <button disabled={p.stock < 1} onClick={() => addToCart(p)} className="btn-dark flex-1 !gap-1.5 !px-2 !py-2.5 !text-xs sm:!px-3 sm:!text-sm">
+          <button disabled={p.stock < 1} onClick={() => addToCart(p)} className="btn-dark flex-1 !gap-1.5 !rounded-xl !px-2 !py-2.5 !text-xs sm:!px-3 sm:!text-sm group-hover:bg-brand-600">
             <ShoppingCart className="h-4 w-4" /> {p.stock < 1 ? 'Sold out' : <><span className="sm:hidden">Add</span><span className="hidden sm:inline">Add to cart</span></>}
           </button>
           <a
@@ -106,15 +108,25 @@ export function ProductSkeleton() {
   )
 }
 
-export function PageHeader({ eyebrow, title, text }: { eyebrow: string; title: string; text?: string }) {
+export function PageHeader({ eyebrow, title, text, art = 'laptop' }: { eyebrow: string; title: string; text?: string; art?: 'laptop' | 'monitor' | 'keyboard' | 'none' }) {
   return (
-    <section className="relative overflow-hidden bg-navy-900 text-white">
+    <section className="relative overflow-hidden bg-navy-950 text-white">
       <div className="hero-grid absolute inset-0" />
-      <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-600/30 blur-3xl" />
-      <div className="container-x relative py-14 sm:py-20">
-        <p className="text-xs font-bold uppercase tracking-[.2em] text-brand-500">{eyebrow}</p>
-        <h1 className="mt-3 max-w-2xl text-3xl font-extrabold tracking-tight sm:text-5xl">{title}</h1>
-        {text && <p className="mt-4 max-w-2xl text-base text-slate-300 sm:text-lg">{text}</p>}
+      <div className="absolute -left-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-brand-600/30 blur-[100px]" />
+      <div className="absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-cyan-400/15 blur-[90px]" />
+      <div className="container-x relative grid items-center gap-8 py-14 sm:py-20 lg:grid-cols-[1.2fr_1fr]">
+        <Reveal>
+          <p className="text-xs font-bold uppercase tracking-[.22em] text-brand-400">{eyebrow}</p>
+          <h1 className="mt-4 max-w-2xl text-4xl font-bold leading-[1.05] sm:text-5xl lg:text-6xl">{title}</h1>
+          {text && <p className="mt-5 max-w-xl text-base text-slate-300 sm:text-lg">{text}</p>}
+        </Reveal>
+        {art !== 'none' && (
+          <Reveal from="right" delay={150} className="relative hidden h-56 lg:block">
+            {art === 'laptop' && <><LaptopArt className="float-slow absolute right-6 top-0 w-[78%] drop-shadow-[0_30px_40px_rgba(29,92,240,.35)]" /><MouseArt className="float-mid absolute bottom-0 right-0 w-14" /></>}
+            {art === 'monitor' && <><MonitorArt className="float-slow absolute right-10 top-0 w-[70%] drop-shadow-[0_30px_40px_rgba(29,92,240,.35)]" /><KeyboardArt className="float-mid absolute bottom-0 right-0 w-[52%]" /></>}
+            {art === 'keyboard' && <><KeyboardArt className="float-slow absolute right-0 top-10 w-[88%] -rotate-6 drop-shadow-[0_30px_40px_rgba(29,92,240,.35)]" /><MouseArt className="float-mid absolute bottom-0 right-6 w-16 rotate-12" /></>}
+          </Reveal>
+        )}
       </div>
     </section>
   )

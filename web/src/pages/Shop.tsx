@@ -96,7 +96,7 @@ export default function Shop() {
 
   return (
     <>
-      <PageHeader eyebrow="Shop" title={catName ?? 'All products'} text="Genuine laptops, computers and accessories with clear prices in RWF. Add to cart or ask us on WhatsApp." />
+      <PageHeader art="laptop" eyebrow="Shop" title={catName ?? 'All products'} text="Genuine laptops, computers and accessories with clear prices in RWF. Add to cart or ask us on WhatsApp." />
       <div className="container-x py-10">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative flex-1">
