@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { ExternalLink, Inbox, LayoutDashboard, LogOut, Menu, Package, Settings, ShieldAlert, ShoppingBag, Star, X } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { IS_DEMO, supabase } from '../../lib/supabase'
 import { Logo } from '../../components/ui'
 
 function Login() {
@@ -95,7 +95,7 @@ export default function AdminShell() {
         ))}
       </nav>
       <div className="mt-auto space-y-1 border-t border-white/10 pt-5">
-        <Link to="/" target="_blank" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold hover:bg-white/5 hover:text-white"><ExternalLink className="h-5 w-5" /> View website</Link>
+        <Link to="/" target={IS_DEMO ? undefined : '_blank'} className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold hover:bg-white/5 hover:text-white"><ExternalLink className="h-5 w-5" /> View website</Link>
         <button onClick={() => supabase.auth.signOut()} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold hover:bg-white/5 hover:text-white"><LogOut className="h-5 w-5" /> Sign out</button>
         <p className="truncate px-4 pt-2 text-xs text-slate-500">{session.user.email}</p>
       </div>

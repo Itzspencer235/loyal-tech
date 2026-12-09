@@ -1,9 +1,11 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { demoClient } from './demo'
 
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string
 
-export const supabase = createClient(SUPABASE_URL, KEY)
+export const IS_DEMO = import.meta.env.VITE_DEMO === '1'
+export const supabase: SupabaseClient = IS_DEMO ? demoClient : createClient(SUPABASE_URL, KEY)
 
 export type Category = { id: number; name: string; slug: string; icon: string | null; sort: number }
 export type Product = {

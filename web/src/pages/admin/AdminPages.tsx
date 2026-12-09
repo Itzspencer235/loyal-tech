@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   AlertTriangle, Check, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
 } from 'lucide-react'
-import { supabase, PRODUCT_SELECT, type Order, type Product, type Review, type Settings } from '../../lib/supabase'
+import { IS_DEMO, supabase, PRODUCT_SELECT, type Order, type Product, type Review, type Settings } from '../../lib/supabase'
 import { useStore } from '../../lib/store'
 import { conditionLabel, rwf, slugify, timeAgo, waLink } from '../../lib/format'
 import { ProductImage, Stars } from '../../components/ui'
@@ -215,7 +215,7 @@ export function AdminProducts() {
     await supabase.from('products').update(patch).eq('id', p.id)
   }
   const remove = async (p: Product) => {
-    if (!confirm(`Delete “${p.name}”? This cannot be undone.`)) return
+    if (!IS_DEMO && !confirm(`Delete “${p.name}”? This cannot be undone.`)) return
     await supabase.from('products').delete().eq('id', p.id)
     load()
   }
@@ -336,7 +336,7 @@ export function AdminReviews() {
   }, [])
   useEffect(load, [load])
   const approve = async (id: number, approved: boolean) => { await supabase.from('reviews').update({ approved }).eq('id', id); load() }
-  const remove = async (id: number) => { if (confirm('Delete this review?')) { await supabase.from('reviews').delete().eq('id', id); load() } }
+  const remove = async (id: number) => { if (IS_DEMO || confirm('Delete this review?')) { await supabase.from('reviews').delete().eq('id', id); load() } }
 
   return (
     <>

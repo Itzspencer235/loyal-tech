@@ -7,7 +7,7 @@ import {
 import { useStore } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { waLink } from '../lib/format'
-import { callStorefront } from '../lib/supabase'
+import { callStorefront, IS_DEMO } from '../lib/supabase'
 import { Empty, Instagram, PageHeader } from '../components/ui'
 
 const SERVICES = [
@@ -243,7 +243,14 @@ export function ContactPage() {
         </div>
         <div className="space-y-5">
           <div className="card overflow-hidden">
-            <iframe title="Loyal Tech location" src="https://www.google.com/maps?q=BK+Headquarters+Kigali+Rwanda&output=embed" className="h-72 w-full border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+            {IS_DEMO ? (
+              <a href="https://www.google.com/maps/search/?api=1&query=BK+Headquarters+Kigali" target="_blank" rel="noreferrer" className="relative grid h-72 place-items-center overflow-hidden bg-navy-900 text-white">
+                <div className="hero-grid absolute inset-0" />
+                <span className="relative flex flex-col items-center gap-2 font-semibold"><MapPin className="h-10 w-10 text-brand-500" />Open in Google Maps<span className="text-xs font-normal text-slate-400">The live site shows an embedded map here</span></span>
+              </a>
+            ) : (
+              <iframe title="Loyal Tech location" src="https://www.google.com/maps?q=BK+Headquarters+Kigali+Rwanda&output=embed" className="h-72 w-full border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+            )}
             <div className="space-y-4 p-6">
               <p className="flex gap-3"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" /><span><b className="block text-navy-900">Visit the shop</b><span className="text-slate-600">{settings.address}</span></span></p>
               <p className="flex gap-3"><Clock className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" /><span><b className="block text-navy-900">Opening hours</b><span className="text-slate-600">{settings.hours}</span></span></p>

@@ -1,5 +1,8 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom'
+import { IS_DEMO } from './lib/supabase'
+
+const Router = IS_DEMO ? MemoryRouter : BrowserRouter
 import { StoreProvider } from './lib/store'
 import Layout from './components/Layout'
 import Home from './pages/Home'
@@ -19,7 +22,7 @@ const AdminSettings = lazy(() => admin().then((m) => ({ default: m.AdminSettings
 export default function App() {
   return (
     <StoreProvider>
-      <BrowserRouter>
+      <Router>
         <Suspense fallback={<div className="grid min-h-screen place-items-center"><div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-100 border-t-brand-600" /></div>}>
         <Routes>
           <Route element={<Layout />}>
@@ -46,7 +49,7 @@ export default function App() {
           </Route>
         </Routes>
         </Suspense>
-      </BrowserRouter>
+      </Router>
     </StoreProvider>
   )
 }
