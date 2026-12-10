@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import type { Product } from '../lib/supabase'
 import { useStore } from '../lib/store'
-import { conditionLabel, rwf, waLink } from '../lib/format'
+import { conditionLabel, rwf, productUrl, waLink } from '../lib/format'
 import { DeviceFor, LaptopArt, MonitorArt, KeyboardArt, MouseArt } from './Devices'
 import { Reveal } from './Motion'
 
@@ -90,7 +90,7 @@ export function ProductCard({ p, rating }: { p: Product; rating?: { avg_rating: 
             <ShoppingCart className="h-4 w-4" /> {p.stock < 1 ? 'Sold out' : <><span className="sm:hidden">{tr('Add')}</span><span className="hidden sm:inline">{tr('Add to cart')}</span></>}
           </button>
           <a
-            href={waLink(settings.whatsapp, `Hello Loyal Tech, is the ${p.name} (${rwf(p.price)}) available?`)}
+            href={waLink(settings.whatsapp, `Hello Loyal Tech, is the ${p.name} (${rwf(p.price)}) available?\n${productUrl(p.slug)}${p.images[0] ? `\n📷 ${p.images[0]}` : ''}`)}
             target="_blank" rel="noreferrer" aria-label={tr('Ask on WhatsApp')}
             className="grid w-10 shrink-0 place-items-center rounded-xl bg-[#25D366]/10 sm:w-11 text-[#128C7E] transition hover:bg-[#25D366] hover:text-white"
           >
