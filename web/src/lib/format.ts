@@ -3,6 +3,9 @@ export const rwf = (n: number) => `${Math.round(n).toLocaleString('en-US')} RWF`
 export const waLink = (number: string, text: string) =>
   `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`
 
+/** Full link to a product page — WhatsApp turns it into a preview with the product photo. */
+export const productUrl = (slug: string) => `${window.location.origin}/product/${encodeURIComponent(slug)}`
+
 export const slugify = (s: string) =>
   s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-')
 

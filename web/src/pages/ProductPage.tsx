@@ -5,7 +5,7 @@ import { Check, ChevronRight, Heart, Minus, MessageCircle, PackageX, Plus, Shiel
 import { supabase, PRODUCT_SELECT, type Product, type Review } from '../lib/supabase'
 import { useStore } from '../lib/store'
 import { useTitle } from '../lib/hooks'
-import { conditionLabel, rwf, timeAgo, waLink } from '../lib/format'
+import { conditionLabel, rwf, timeAgo, productUrl, waLink } from '../lib/format'
 import { Empty, ProductCard, ProductImage, Stars } from '../components/ui'
 
 function ReviewForm({ productId, onDone }: { productId: number; onDone: () => void }) {
@@ -84,7 +84,7 @@ export default function ProductPage() {
   const discount = p.old_price && p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0
   const wished = inWishlist(p.id)
   const specs = (p.specs ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
-  const waText = `${tr("Hello Loyal Tech, I'm interested in:")}\n*${p.name}*\n${tr('Price')}: ${rwf(p.price)}\n${tr('Qty')}: ${qty}\n${window.location.href}`
+  const waText = `${tr("Hello Loyal Tech, I'm interested in:")}\n*${p.name}*\n${tr('Price')}: ${rwf(p.price)}\n${tr('Qty')}: ${qty}\n${productUrl(p.slug)}${p.images[0] ? `\n📷 ${p.images[0]}` : ''}`
 
   return (
     <div className="container-x py-8">

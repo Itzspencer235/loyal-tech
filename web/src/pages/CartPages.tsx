@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Heart, Lock, MessageCircle, Minus,
 import { callStorefront, PRODUCT_SELECT, supabase, type Product } from '../lib/supabase'
 import { useStore, type CartItem } from '../lib/store'
 import { useTitle } from '../lib/hooks'
-import { rwf, waLink } from '../lib/format'
+import { rwf, productUrl, waLink } from '../lib/format'
 import { Empty, PageHeader } from '../components/ui'
 
 function Thumb({ image, name }: { image: string | null; name: string }) {
@@ -20,7 +20,7 @@ export function CartPage() {
   const tr = useT()
   useTitle('Your cart')
   const { cart, setQty, removeFromCart, cartTotal, settings } = useStore()
-  const waText = `Hello Loyal Tech, I'd like to order:\n${cart.map((i) => `• ${i.name} × ${i.qty} — ${rwf(i.price * i.qty)}`).join('\n')}\n*Total: ${rwf(cartTotal)}*`
+  const waText = `Hello Loyal Tech, I'd like to order:\n${cart.map((i) => `• ${i.name} × ${i.qty} — ${rwf(i.price * i.qty)}\n  ${productUrl(i.slug)}${i.image ? `\n  📷 ${i.image}` : ''}`).join('\n')}\n*Total: ${rwf(cartTotal)}*`
 
   return (
     <>
