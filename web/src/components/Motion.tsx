@@ -60,3 +60,27 @@ export const ease = (p: number, a: number, b: number) => {
   const t = Math.min(1, Math.max(0, (p - a) / (b - a)))
   return 1 - Math.pow(1 - t, 3)
 }
+
+/** 0 → 1 as an element travels from the bottom of the viewport to the top (for parallax on normal sections). */
+export function useViewProgress<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [p, setP] = useState(0.5)
+  useEffect(() => {
+    let raf = 0
+    const on = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const el = ref.current
+        if (!el) return
+        const r = el.getBoundingClientRect()
+        const vh = window.innerHeight
+        setP(Math.min(1, Math.max(0, (vh - r.top) / (vh + r.height))))
+      })
+    }
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    window.addEventListener('resize', on)
+    return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(raf) }
+  }, [])
+  return [ref, p] as const
+}
