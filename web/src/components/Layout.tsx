@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LANGS, useI18n, useT } from '../lib/i18n'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { CheckCircle2, Clock, Heart, Mail, User, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
@@ -38,6 +38,15 @@ function Header() {
   const [q, setQ] = useState('')
   const nav = useNavigate()
   const loc = useLocation()
+  // Publish the header's height as --hdr so sticky scroll scenes start just below it
+  const barRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = barRef.current
+    if (!el || !('ResizeObserver' in window)) return
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--hdr', `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const scrolled = useScrollY() > 24
   useEffect(() => { setOpen(false) }, [loc.pathname])
 
@@ -48,6 +57,7 @@ function Header() {
 
   return (
     <header className="sticky top-0 z-40">
+      <div ref={barRef}>
       {settings.announcement && (
         <div className="bg-gradient-to-r from-navy-950 via-navy-800 to-navy-950 text-center text-xs font-medium text-slate-300">
           <div className="container-x flex items-center justify-center gap-2 py-2">
@@ -93,6 +103,7 @@ function Header() {
             </a>
           </div>
         </nav>
+      </div>
       </div>
       {open && (
         <div className="border-b border-slate-200 bg-white shadow-xl lg:hidden">

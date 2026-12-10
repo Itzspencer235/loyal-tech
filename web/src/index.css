@@ -21,6 +21,8 @@
   --color-gold-500: #f59e0b;
 }
 
+:root { --hdr: 73px; }
+@media (min-width: 1024px) { :root { --hdr: 121px; } }
 html { scroll-behavior: smooth; }
 body { @apply bg-[#f5f7fb] text-slate-900 antialiased; }
 h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
@@ -60,6 +62,9 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
 @keyframes marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
 .marquee { animation: marquee 32s linear infinite; }
 .marquee:hover { animation-play-state: paused; }
+.marquee-photos { animation: marquee 45s linear infinite; }
+.marquee-photos.reverse { animation-direction: reverse; }
+.marquee-photos:hover { animation-play-state: paused; }
 
 @keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(37,211,102,.55) } 80%,100% { box-shadow: 0 0 0 18px rgba(37,211,102,0) } }
 .pulse-ring { animation: pulse-ring 2.4s ease-out infinite; }

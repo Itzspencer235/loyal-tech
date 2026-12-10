@@ -9,6 +9,7 @@ import { waLink } from '../lib/format'
 import { ProductCard, ProductSkeleton, asset } from '../components/ui'
 import { DeviceFor, KeyboardArt, LaptopArt, MonitorArt, MouseArt, RouterArt, SsdArt, TowerArt } from '../components/Devices'
 import { Reveal, ease, useScrollY, useSectionProgress } from '../components/Motion'
+import { Gallery, GamingBanner, HowToOrder, PhotoMarquee, Spotlights } from '../components/HomeSections'
 
 const BRANDS = ['HP', 'Lenovo', 'Dell', 'Apple', 'Acer', 'Samsung', 'Asus', 'Toshiba', 'Sony', 'Fujitsu', 'Microsoft', 'MSI']
 
@@ -93,7 +94,7 @@ function Categories() {
   const big = categories.slice(0, 2)
   const rest = categories.slice(2)
   return (
-    <section className="container-x py-20">
+    <section className="container-x py-14 sm:py-20">
       <Reveal className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">{tr('Browse the store')}</p>
@@ -135,6 +136,7 @@ function Categories() {
 
 function ProductRow({ eyebrow, title, items, ratings }: { eyebrow: string; title: string; items: Product[] | null; ratings: ReturnType<typeof useRatings> }) {
   const tr = useT()
+  if (items && items.length === 0) return null
   return (
     <section className="container-x py-10">
       <Reveal className="flex flex-wrap items-end justify-between gap-4">
@@ -160,28 +162,44 @@ const STEPS = [
 function SetupBuilder() {
   const tr = useT()
   const [ref, p] = useSectionProgress<HTMLDivElement>()
-  const step = Math.min(3, Math.floor(p * 4.2))
-  const m = ease(p, 0.0, 0.22), k = ease(p, 0.22, 0.45), ms = ease(p, 0.45, 0.66), up = ease(p, 0.68, 0.9)
+  // Everything is in place by 72% of the scroll; the rest holds the finished desk on screen.
+  const m = ease(p, 0.0, 0.18), k = ease(p, 0.18, 0.36), ms = ease(p, 0.36, 0.54), up = ease(p, 0.54, 0.72)
+  const step = p < 0.18 ? 0 : p < 0.36 ? 1 : p < 0.54 ? 2 : 3
+  const bar = Math.min(1, p / 0.72)
+  const cur = STEPS[step]
   return (
-    <section ref={ref} className="relative mt-16 h-[320vh] bg-navy-950 text-white">
-      <div className="sticky top-0 flex h-[100svh] items-center overflow-hidden pt-24 lg:pt-36">
+    <section ref={ref} className="relative h-[200vh] bg-navy-950 text-white">
+      <div className="sticky flex items-center overflow-hidden py-5" style={{ top: 'var(--hdr)', height: 'calc(100svh - var(--hdr))' }}>
         <div className="hero-grid absolute inset-0" />
         <div className="absolute left-1/2 top-1/2 h-[40rem] w-[40rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-600/20 blur-[140px]" />
-        <div className="container-x relative grid items-center gap-8 lg:grid-cols-[1fr_1.3fr]">
-          <div>
+        <div className="container-x relative flex flex-col gap-5 lg:grid lg:grid-cols-[1fr_1.3fr] lg:items-center lg:gap-8">
+          <div className="order-2 lg:order-1">
             <p className="text-xs font-bold uppercase tracking-[.22em] text-brand-400">{tr('Build your setup')}</p>
-            <h2 className="mt-4 text-4xl font-bold leading-tight sm:text-5xl">{tr('Everything for your desk, in one shop.')}</h2>
-            <div className="mt-8 space-y-3">
+            <h2 className="mt-2 text-2xl font-bold leading-tight sm:text-5xl lg:mt-4">{tr('Everything for your desk, in one shop.')}</h2>
+            {/* Phones: compact icon row + the current step */}
+            <div className="mt-4 lg:hidden">
+              <div className="flex gap-2">
+                {STEPS.map(({ icon: I, t }, i) => (
+                  <span key={t} className={`grid h-10 w-10 place-items-center rounded-xl transition duration-300 ${i <= step ? 'bg-brand-600 text-white' : 'bg-white/10 text-slate-400'} ${i === step ? 'ring-2 ring-cyan-300/70' : ''}`}><I className="h-5 w-5" /></span>
+                ))}
+              </div>
+              <div className="mt-3 min-h-[4.5rem] rounded-2xl border border-brand-500/50 bg-white/[.07] p-3.5">
+                <p className="font-display font-semibold">{tr(cur.t)}</p>
+                <p className="mt-1 text-sm text-slate-300">{tr(cur.d)}</p>
+              </div>
+            </div>
+            {/* Larger screens: full list */}
+            <div className="mt-8 hidden space-y-3 lg:block">
               {STEPS.map(({ icon: I, t, d }, i) => (
-                <div key={t} className={`flex gap-4 rounded-2xl border p-4 transition duration-500 ${i === step ? 'border-brand-500/60 bg-white/[.07]' : 'border-transparent opacity-40'}`}>
+                <div key={t} className={`flex gap-4 rounded-2xl border p-4 transition duration-300 ${i === step ? 'border-brand-500/60 bg-white/[.07]' : 'border-transparent opacity-40'}`}>
                   <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${i <= step ? 'bg-brand-600 text-white' : 'bg-white/10 text-slate-400'}`}><I className="h-5 w-5" /></span>
                   <div><p className="font-display font-semibold">{tr(t)}</p>{i === step && <p className="mt-1 text-sm text-slate-300">{tr(d)}</p>}</div>
                 </div>
               ))}
             </div>
-            <div className="mt-6 h-1 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-cyan-300" style={{ width: `${p * 100}%` }} /></div>
+            <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-white/10 lg:mt-6"><div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-cyan-300" style={{ width: `${bar * 100}%` }} /></div>
           </div>
-          <div className="relative mx-auto aspect-[4/3] w-full max-w-[620px]">
+          <div className="relative order-1 mx-auto aspect-[4/3] w-full max-w-[min(620px,calc((100svh-var(--hdr))*0.55))] lg:order-2 lg:max-w-[620px]">
             <div className="absolute inset-x-[10%] bottom-[6%] h-[10%] rounded-[50%] bg-brand-500/40 blur-3xl" style={{ opacity: m }} />
             <div className="absolute left-[12%] top-[2%] w-[76%]" style={{ opacity: m, transform: `translateY(${(1 - m) * 80}px) scale(${0.85 + m * 0.15})` }}>
               <MonitorArt className="w-full drop-shadow-[0_40px_60px_rgba(29,92,240,.5)]" />
@@ -192,10 +210,10 @@ function SetupBuilder() {
             <div className="absolute bottom-[5%] right-[12%] w-[11%]" style={{ opacity: ms, transform: `translateX(${(1 - ms) * 140}px) rotate(${(1 - ms) * 30}deg)` }}>
               <MouseArt className="w-full" />
             </div>
-            <div className="absolute -left-[2%] top-[30%] w-[22%]" style={{ opacity: up, transform: `translateY(${(1 - up) * 60}px)` }}>
+            <div className="absolute left-0 top-[30%] w-[22%]" style={{ opacity: up, transform: `translateY(${(1 - up) * 60}px)` }}>
               <SsdArt className="w-full drop-shadow-2xl" />
             </div>
-            <div className="absolute -right-[2%] top-[26%] w-[24%]" style={{ opacity: up, transform: `translateY(${(1 - up) * -60}px)` }}>
+            <div className="absolute right-0 top-[26%] w-[24%]" style={{ opacity: up, transform: `translateY(${(1 - up) * -60}px)` }}>
               <RouterArt className="w-full drop-shadow-2xl" />
             </div>
           </div>
@@ -208,7 +226,7 @@ function SetupBuilder() {
 function Services() {
   const tr = useT()
   return (
-    <section className="container-x grid gap-5 py-20 lg:grid-cols-2">
+    <section className="container-x grid gap-5 py-14 sm:py-20 lg:grid-cols-2">
       <Reveal from="left">
         <div className="group relative h-full overflow-hidden rounded-[2rem] bg-navy-900 p-8 text-white sm:p-10">
           <div className="hero-grid absolute inset-0" />
@@ -307,11 +325,16 @@ export default function Home() {
   return (
     <>
       <Hero />
+      <PhotoMarquee />
       <Categories />
+      <Spotlights />
       <ProductRow eyebrow={tr('Hand-picked')} title={tr('Featured products')} items={featured} ratings={ratings} />
       <SetupBuilder />
       <Services />
+      <Gallery />
       <ProductRow eyebrow={tr('Just in')} title={tr('New arrivals')} items={latest} ratings={ratings} />
+      <GamingBanner />
+      <HowToOrder />
       <WhyUs />
       <Cta />
     </>
