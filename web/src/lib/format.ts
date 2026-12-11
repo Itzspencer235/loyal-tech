@@ -19,3 +19,9 @@ export const timeAgo = (iso: string) => {
   if (s < 86400 * 30) { const d = Math.floor(s / 86400); return d === 1 ? 'yesterday' : `${d} days ago` }
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+/** Resize + compress Cloudinary images on the fly (WebP/AVIF, sized for the slot). Other URLs pass through. */
+export const imgUrl = (url: string, width = 800) =>
+  url.includes('res.cloudinary.com/') && url.includes('/image/upload/')
+    ? url.replace('/image/upload/', `/image/upload/f_auto,q_auto,c_limit,w_${width}/`)
+    : url

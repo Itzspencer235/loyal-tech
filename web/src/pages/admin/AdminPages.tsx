@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { IS_DEMO, callStorefront, supabase, PRODUCT_SELECT, type Order, type Product, type ProductRequest, type Review, type Settings } from '../../lib/supabase'
 import { useStore } from '../../lib/store'
-import { conditionLabel, rwf, slugify, timeAgo, waLink } from '../../lib/format'
+import { conditionLabel, imgUrl, rwf, slugify, timeAgo, waLink } from '../../lib/format'
 import { ProductImage, Stars } from '../../components/ui'
 
 const STATUS_STYLE: Record<Order['status'], string> = {
@@ -91,6 +91,28 @@ export function AdminDashboard() {
 }
 
 /* ---------------- Products ---------------- */
+const CLOUD = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string | undefined
+
+/** Uploads a product photo to Cloudinary (signed by the storefront function), or to Supabase Storage if Cloudinary isn't configured. */
+async function uploadProductImage(file: File): Promise<string> {
+  if (CLOUD && !IS_DEMO) {
+    const sig = await callStorefront<{ timestamp: number; signature: string; api_key: string; folder: string }>({ action: 'cloudinary_sign' })
+    const form = new FormData()
+    form.append('file', file)
+    form.append('api_key', sig.api_key)
+    form.append('timestamp', String(sig.timestamp))
+    form.append('signature', sig.signature)
+    form.append('folder', sig.folder)
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD}/image/upload`, { method: 'POST', body: form })
+    const data = await res.json()
+    if (!res.ok || !data.secure_url) throw new Error(data?.error?.message ?? 'Upload to Cloudinary failed.')
+    return data.secure_url as string
+  }
+  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${file.name.split('.').pop()?.toLowerCase() || 'jpg'}`
+  const { error } = await supabase.storage.from('product-images').upload(path, file, { cacheControl: '31536000', contentType: file.type })
+  if (error) throw new Error(error.message)
+  return supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl
+}
 type Draft = Omit<Product, 'id' | 'created_at' | 'categories'> & { id?: number }
 const emptyDraft = (): Draft => ({ name: '', slug: '', category_id: null, brand: '', description: '', specs: '', price: 0, old_price: null, condition: 'new', stock: 1, featured: false, active: true, images: [] })
 
@@ -132,11 +154,12 @@ function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose:
     setUploading(true); setErr('')
     const urls: string[] = []
     for (const file of Array.from(files).slice(0, 8)) {
-      if (file.size > 5 * 1024 * 1024) { setErr(`${file.name} is larger than 5 MB.`); continue }
-      const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${file.name.split('.').pop()?.toLowerCase() || 'jpg'}`
-      const { error } = await supabase.storage.from('product-images').upload(path, file, { cacheControl: '31536000', contentType: file.type })
-      if (error) { setErr(error.message); continue }
-      urls.push(supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl)
+      if (file.size > 10 * 1024 * 1024) { setErr(`${file.name} is larger than 10 MB.`); continue }
+      try {
+        urls.push(await uploadProductImage(file))
+      } catch (e) {
+        setErr((e as Error).message)
+      }
     }
     setD((x) => ({ ...x, images: [...x.images, ...urls] }))
     setUploading(false)
@@ -172,7 +195,7 @@ function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose:
             <div className="grid grid-cols-4 gap-3">
               {d.images.map((src, i) => (
                 <div key={src} className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200 p-1">
-                  <img src={src} alt="" className="h-full w-full object-contain" />
+                  <img src={imgUrl(src, 300)} alt="" className="h-full w-full object-contain" />
                   {i === 0 && <span className="absolute left-1 top-1 rounded bg-navy-900 px-1.5 text-[10px] font-bold text-white">Main</span>}
                   <div className="absolute inset-x-1 bottom-1 hidden gap-1 group-hover:flex">
                     {i > 0 && <button type="button" onClick={() => set('images', [src, ...d.images.filter((x) => x !== src)])} className="flex-1 rounded bg-white/95 py-1 text-[10px] font-bold shadow">Make main</button>}

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import type { Product } from '../lib/supabase'
 import { useStore } from '../lib/store'
-import { conditionLabel, rwf, productUrl, waLink } from '../lib/format'
+import { conditionLabel, imgUrl, rwf, productUrl, waLink } from '../lib/format'
 import { DeviceFor, LaptopArt, MonitorArt, KeyboardArt, MouseArt } from './Devices'
 import { Reveal } from './Motion'
 
@@ -29,9 +29,9 @@ const ICONS: Record<string, typeof Laptop> = {
 }
 export const categoryIcon = (slug?: string | null) => (slug && ICONS[slug]) || Package
 
-export function ProductImage({ product, className = '' }: { product: Pick<Product, 'images' | 'name'> & { categories?: { slug: string } | null }; className?: string }) {
+export function ProductImage({ product, className = '', width = 600 }: { product: Pick<Product, 'images' | 'name'> & { categories?: { slug: string } | null }; className?: string; width?: number }) {
   const src = product.images?.[0]
-  if (src) return <img src={src} alt={product.name} loading="lazy" className={`h-full w-full object-contain ${className}`} />
+  if (src) return <img src={imgUrl(src, width)} alt={product.name} loading="lazy" className={`h-full w-full object-contain ${className}`} />
   return (
     <div className={`grid h-full w-full place-items-center ${className}`}>
       <DeviceFor slug={product.categories?.slug} name={product.name} className="h-[78%] w-[78%] object-contain drop-shadow-xl" />

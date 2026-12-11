@@ -21,6 +21,18 @@ Website for **Loyal Tech** (Kigali, Rwanda): every product shown with photos and
 2. The `storefront` edge function re-checks prices and stock from the database, saves the order (`LT-1001`, `LT-1002` …) and emails the owner (and the customer, if they gave an email) through Brevo.
 3. The confirmation page offers a **Send order on WhatsApp** button with the full order prefilled.
 
+## Setting up a new Supabase project
+
+1. Supabase → **SQL Editor** → paste all of `supabase/setup.sql` → **Run** (once).
+2. **Edge Functions** → **Deploy a new function** → **Via Editor** → name it `storefront`, paste `supabase/functions/storefront/index.ts`, and turn **off** "Verify JWT" (the function checks admins itself) → Deploy.
+3. **Edge Functions → Secrets**: `GEMINI_API_KEY`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+4. **Authentication → URL Configuration**: Site URL = the Netlify address; Redirect URLs = `https://YOUR-SITE/admin` and `https://YOUR-SITE/account`.
+5. Netlify environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_CLOUDINARY_CLOUD_NAME` → Trigger deploy.
+
+## Product photos (Cloudinary)
+
+Admin uploads go straight from the browser to Cloudinary (folder `loyal-tech/products`), signed by the `cloudinary_sign` action so only admins can upload. The site requests each photo resized and compressed for its slot (`f_auto,q_auto,w_…`), so pages stay fast on mobile data. Customer request photos stay private in Supabase Storage.
+
 ## Run locally
 
 ```bash

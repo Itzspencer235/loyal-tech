@@ -5,7 +5,7 @@ import { Check, ChevronRight, Heart, Minus, MessageCircle, PackageX, Plus, Shiel
 import { supabase, PRODUCT_SELECT, type Product, type Review } from '../lib/supabase'
 import { useStore } from '../lib/store'
 import { useTitle } from '../lib/hooks'
-import { conditionLabel, rwf, timeAgo, productUrl, waLink } from '../lib/format'
+import { conditionLabel, imgUrl, rwf, timeAgo, productUrl, waLink } from '../lib/format'
 import { Empty, ProductCard, ProductImage, Stars } from '../components/ui'
 
 function ReviewForm({ productId, onDone }: { productId: number; onDone: () => void }) {
@@ -98,14 +98,14 @@ export default function ProductPage() {
       <div className="mt-6 grid gap-10 lg:grid-cols-2">
         <div>
           <div className="card relative aspect-square overflow-hidden p-8">
-            <ProductImage product={{ ...p, images: p.images.length ? [p.images[img]] : [] }} />
+            <ProductImage width={1200} product={{ ...p, images: p.images.length ? [p.images[img]] : [] }} />
             {discount > 0 && <span className="absolute left-5 top-5 rounded-full bg-red-500 px-3 py-1 text-sm font-bold text-white">-{discount}%</span>}
           </div>
           {p.images.length > 1 && (
             <div className="mt-4 grid grid-cols-5 gap-3">
               {p.images.map((src, i) => (
                 <button key={src} onClick={() => setImg(i)} className={`card aspect-square overflow-hidden p-2 ${i === img ? '!border-brand-600 ring-2 ring-brand-100' : ''}`}>
-                  <img src={src} alt="" className="h-full w-full object-contain" />
+                  <img src={imgUrl(src, 200)} alt="" className="h-full w-full object-contain" />
                 </button>
               ))}
             </div>

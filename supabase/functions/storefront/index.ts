@@ -6,8 +6,10 @@
 //   POST { action: "identify", photo: "uploads/..." }            -> Gemini describes the item in a photo
 //   POST { action: "assistant", messages: [{ role, text }] }     -> Gemini shopping assistant over the catalog
 //   POST { action: "describe_product", images, name, brand, notes } (admins only) -> Gemini writes name, description, specs
+//   POST { action: "cloudinary_sign" } (admins only) -> signature for a direct product-photo upload to Cloudinary
 // Emails go out through Brevo when BREVO_API_KEY and BREVO_SENDER_EMAIL secrets are set.
 // AI features need the GEMINI_API_KEY secret (optional GEMINI_MODEL, default gemini-3.5-flash-lite).
+// Product photos on Cloudinary need CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET secrets.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
@@ -64,6 +66,18 @@ async function isAdmin(req: Request): Promise<boolean> {
   return Boolean(row);
 }
 
+async function cloudinarySign(req: Request) {
+  if (!(await isAdmin(req))) return json({ error: "Only shop admins can upload photos." }, 403);
+  const secret = Deno.env.get("CLOUDINARY_API_SECRET");
+  const apiKey = Deno.env.get("CLOUDINARY_API_KEY");
+  if (!secret || !apiKey) return json({ error: "Cloudinary is not set up yet — add the CLOUDINARY secrets in Supabase." }, 503);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = "loyal-tech/products";
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(`folder=${folder}&timestamp=${timestamp}${secret}`));
+  const signature = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return json({ timestamp, signature, api_key: apiKey, folder });
+}
+
 const DESCRIBE_PROMPT = `You write product listings for Loyal Tech, a computer and electronics shop in Kigali, Rwanda.
 You get photos of one product and the shop owner's rough notes. Write an accurate, professional listing in English.
 ACCURACY RULES (most important):
@@ -83,8 +97,12 @@ Answer as JSON:
 
 async function describeProduct(body: any, req: Request) {
   if (!(await isAdmin(req))) return json({ error: "Only shop admins can use this." }, 403);
-  const base = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/product-images/`;
-  const urls = (Array.isArray(body?.images) ? body.images : []).filter((u: unknown) => typeof u === "string" && u.startsWith(base)).slice(0, 4);
+  const bases = [`${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/product-images/`];
+  const cloud = Deno.env.get("CLOUDINARY_CLOUD_NAME");
+  if (cloud) bases.push(`https://res.cloudinary.com/${cloud}/image/upload/`);
+  const urls = (Array.isArray(body?.images) ? body.images : [])
+    .filter((u: unknown) => typeof u === "string" && bases.some((b) => u.startsWith(b))).slice(0, 4)
+    .map((u: string) => u.replace("/image/upload/", "/image/upload/f_jpg,q_auto,c_limit,w_1600/"));
   const notes = [
     body?.name ? `Name typed by owner: ${clean(body.name, 160)}` : "",
     body?.brand ? `Brand: ${clean(body.brand, 60)}` : "",
@@ -358,6 +376,7 @@ Deno.serve(async (req) => {
     if (body?.action === "identify") return await identify(body);
     if (body?.action === "assistant") return await assistant(body);
     if (body?.action === "describe_product") return await describeProduct(body, req);
+    if (body?.action === "cloudinary_sign") return await cloudinarySign(req);
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
     console.error(e);
