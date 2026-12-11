@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LANGS, useI18n, useT } from '../lib/i18n'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { CheckCircle2, Clock, Heart, Mail, User, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
+import { CheckCircle2, Clock, Heart, LayoutDashboard, Mail, User, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { waLink } from '../lib/format'
 import { Instagram, Logo } from './ui'
@@ -33,7 +33,7 @@ function LangSwitch({ dark = false }: { dark?: boolean }) {
 
 function Header() {
   const tr = useT()
-  const { cartCount, wishlist, settings, session, profile } = useStore()
+  const { cartCount, wishlist, settings, session, profile, isAdmin } = useStore()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const nav = useNavigate()
@@ -74,6 +74,11 @@ function Header() {
           </form>
           <div className="ml-auto flex items-center gap-1 md:ml-0">
             <div className="mr-1 hidden sm:block"><LangSwitch /></div>
+            {isAdmin && (
+              <Link to="/admin" className="mr-1 hidden h-10 items-center gap-1.5 rounded-full bg-navy-900 px-4 text-sm font-semibold text-white hover:bg-navy-800 md:flex">
+                <LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}
+              </Link>
+            )}
             <Link to="/account" className="relative hidden h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 sm:flex" aria-label={tr('My account')}>
               {session ? <span className="grid h-8 w-8 place-items-center rounded-full bg-navy-900 text-xs font-bold text-white">{(profile?.full_name || session.user.email || '?')[0].toUpperCase()}</span> : <User className="h-5 w-5" />}
               <span className="hidden md:inline">{session ? tr('Account') : tr('Sign in')}</span>
@@ -117,6 +122,7 @@ function Header() {
               <NavLink key={n.to} to={n.to} className="block rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50">{tr(n.label)}</NavLink>
             ))}
             <NavLink to="/account" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50"><User className="h-4 w-4" /> {session ? tr('My account') : tr('Sign in')}</NavLink>
+            {isAdmin && <NavLink to="/admin" className="flex items-center gap-2 rounded-xl bg-navy-900 px-4 py-3 font-semibold text-white"><LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}</NavLink>}
             <a href={waLink(settings.whatsapp, 'Hello Loyal Tech!')} target="_blank" rel="noreferrer" className="btn-whatsapp mt-2 w-full">
               <MessageCircle className="h-4 w-4" /> {tr('Chat on WhatsApp')}
             </a>

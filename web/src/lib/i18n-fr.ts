@@ -410,4 +410,5 @@ export const fr: Record<string, string> = {
   "Place your order online. We confirm the price and stock straight away.": "Passez commande en ligne. Nous confirmons le prix et le stock immédiatement.",
   "Confirm on WhatsApp & receive": "Confirmez sur WhatsApp et recevez",
   "Your order comes to us on WhatsApp and we deliver across Kigali.": "Votre commande nous parvient sur WhatsApp et nous livrons partout à Kigali.",
+  "Staff dashboard": "Espace gestion",
 }

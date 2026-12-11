@@ -3,7 +3,7 @@
 
 
 create table public.admins (email text primary key, created_at timestamptz not null default now());
-insert into public.admins(email) values ('kwizerayvesmelody@gmail.com'), ('ignaziankiboussoubo@gmail.com');
+insert into public.admins(email) values ('kwizerayvesmelody@gmail.com'), ('ignaziankiboussoubo@gmail.com'), ('loyaltech250@gmail.com');
 
 create or replace function public.is_admin() returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.admins a where lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', '')));
@@ -194,3 +194,22 @@ create policy "admin delete request photos" on storage.objects for delete to aut
 
 -- No announcement bar by default (edit it in Admin → Settings)
 update public.settings set announcement = null where id = 1;
+
+-- ===== Table access for the API roles =====
+-- Newer Supabase projects don't grant this automatically; row level security still decides which rows each user sees.
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role, authenticated;
+grant select on public.categories, public.products, public.reviews, public.settings, public.product_ratings to anon;
+grant insert on public.reviews to anon;
+grant select on public.admins to authenticated;
+grant select, insert, update, delete on public.categories to authenticated;
+grant select, insert, update, delete on public.products to authenticated;
+grant select, update, delete on public.orders to authenticated;
+grant select on public.order_items to authenticated;
+grant select, insert, update, delete on public.reviews to authenticated;
+grant select, update, delete on public.contact_messages to authenticated;
+grant select, update on public.settings to authenticated;
+grant select on public.product_ratings to authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, update, delete on public.product_requests to authenticated;

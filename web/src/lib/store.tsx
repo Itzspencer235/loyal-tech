@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS: Settings = {
 type Store = {
   session: Session | null
   profile: Profile | null
+  isAdmin: boolean
   refreshProfile: () => Promise<void>
   settings: Settings
   categories: Category[]
@@ -59,11 +60,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<string | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
 
   const refreshProfile = useCallback(async () => {
     const { data: s } = await supabase.auth.getSession()
     const uid = s.session?.user?.id
-    if (!uid) { setProfile(null); return }
+    if (!uid) { setProfile(null); setIsAdmin(false); return }
+    supabase.rpc('is_admin').then(({ data }) => setIsAdmin(Boolean(data)))
     const { data } = await supabase.from('profiles').select('id,full_name,phone,email').eq('id', uid).maybeSingle()
     setProfile((data as Profile) ?? { id: uid, full_name: null, phone: null, email: s.session?.user?.email ?? null })
   }, [])
@@ -99,6 +102,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Store>(() => ({
     session,
     profile,
+    isAdmin,
     refreshProfile,
     settings,
     categories,
@@ -118,7 +122,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     cartTotal: cart.reduce((s, i) => s + i.qty * i.price, 0),
     toast,
     notify,
-  }), [session, profile, refreshProfile, settings, categories, cart, wishlist, addToCart, toast, notify, tr])
+  }), [session, profile, isAdmin, refreshProfile, settings, categories, cart, wishlist, addToCart, toast, notify, tr])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

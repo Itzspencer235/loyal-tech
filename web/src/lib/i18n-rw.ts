@@ -410,4 +410,5 @@ export const rw: Record<string, string> = {
   "Place your order online. We confirm the price and stock straight away.": "Tumiza kuri interineti. Duhita twemeza igiciro n'ibihari.",
   "Confirm on WhatsApp & receive": "Emeza kuri WhatsApp maze wakire",
   "Your order comes to us on WhatsApp and we deliver across Kigali.": "Itumiza ryawe ritugeraho kuri WhatsApp kandi tukakugezaho aho uri hose i Kigali.",
+  "Staff dashboard": "Ikibaho cy'abakozi",
 }

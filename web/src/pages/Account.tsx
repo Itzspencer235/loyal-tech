@@ -1,7 +1,7 @@
 import { useT } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, Inbox, LogOut, Mail, PackageSearch, Phone, ShoppingBag, User } from 'lucide-react'
+import { ArrowRight, Check, Inbox, LayoutDashboard, LogOut, Mail, PackageSearch, Phone, ShoppingBag, User } from 'lucide-react'
 import { supabase, type Order, type ProductRequest } from '../lib/supabase'
 import { useStore } from '../lib/store'
 import { useTitle } from '../lib/hooks'
@@ -123,7 +123,7 @@ const STATUS: Record<string, string> = {
 export default function AccountPage() {
   const tr = useT()
   useTitle('My account')
-  const { session, profile } = useStore()
+  const { session, profile, isAdmin } = useStore()
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [requests, setRequests] = useState<ProductRequest[] | null>(null)
 
@@ -145,7 +145,10 @@ export default function AccountPage() {
             <span className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-navy-900 text-2xl font-bold text-white">{(profile?.full_name || session.user.email || '?')[0].toUpperCase()}</span>
             <div><p className="text-sm text-slate-500">{tr('Welcome back')}</p><h1 className="text-3xl font-bold text-navy-900">{profile?.full_name || 'My account'}</h1></div>
           </div>
-          <button onClick={() => supabase.auth.signOut()} className="btn-outline"><LogOut className="h-4 w-4" /> {tr('Sign out')}</button>
+          <div className="flex flex-wrap gap-2">
+            {isAdmin && <Link to="/admin" className="btn-dark"><LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}</Link>}
+            <button onClick={() => supabase.auth.signOut()} className="btn-outline"><LogOut className="h-4 w-4" /> {tr('Sign out')}</button>
+          </div>
         </Reveal>
 
         {needsProfile && (
