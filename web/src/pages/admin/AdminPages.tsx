@@ -7,6 +7,7 @@ import { IS_DEMO, callStorefront, supabase, PRODUCT_SELECT, type Order, type Pro
 import { useStore } from '../../lib/store'
 import { conditionLabel, imgUrl, rwf, slugify, timeAgo, waLink } from '../../lib/format'
 import { ProductImage, Stars } from '../../components/ui'
+import { ADMIN } from '../../lib/adminPath'
 
 const STATUS_STYLE: Record<Order['status'], string> = {
   new: 'bg-blue-50 text-blue-700', confirmed: 'bg-amber-50 text-amber-700', completed: 'bg-green-50 text-green-700', cancelled: 'bg-slate-100 text-slate-500',
@@ -43,16 +44,16 @@ export function AdminDashboard() {
   const newOrders = d.orders.filter((o) => o.status === 'new').length
 
   const stats = [
-    { icon: ShoppingBag, label: 'New orders', value: newOrders, to: '/admin/orders', c: 'bg-blue-50 text-blue-600' },
-    { icon: TrendingUp, label: 'Sales this month', value: rwf(revenue), sub: `${monthOrders.length} orders`, to: '/admin/orders', c: 'bg-green-50 text-green-600' },
-    { icon: PackageSearch, label: 'New product requests', value: d.requests, to: '/admin/requests', c: 'bg-violet-50 text-violet-600' },
-    { icon: Star, label: 'Reviews to approve', value: d.pendingReviews, to: '/admin/reviews', c: 'bg-amber-50 text-amber-600' },
-    { icon: Inbox, label: 'Unread messages', value: d.messages, to: '/admin/messages', c: 'bg-pink-50 text-pink-600' },
+    { icon: ShoppingBag, label: 'New orders', value: newOrders, to: `${ADMIN}/orders`, c: 'bg-blue-50 text-blue-600' },
+    { icon: TrendingUp, label: 'Sales this month', value: rwf(revenue), sub: `${monthOrders.length} orders`, to: `${ADMIN}/orders`, c: 'bg-green-50 text-green-600' },
+    { icon: PackageSearch, label: 'New product requests', value: d.requests, to: `${ADMIN}/requests`, c: 'bg-violet-50 text-violet-600' },
+    { icon: Star, label: 'Reviews to approve', value: d.pendingReviews, to: `${ADMIN}/reviews`, c: 'bg-amber-50 text-amber-600' },
+    { icon: Inbox, label: 'Unread messages', value: d.messages, to: `${ADMIN}/messages`, c: 'bg-pink-50 text-pink-600' },
   ]
 
   return (
     <>
-      <Title title="Dashboard" text="Overview of your shop." action={<Link to="/admin/products?new=1" className="btn-primary"><Plus className="h-4 w-4" /> Add product</Link>} />
+      <Title title="Dashboard" text="Overview of your shop." action={<Link to={`${ADMIN}/products?new=1`} className="btn-primary"><Plus className="h-4 w-4" /> Add product</Link>} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {stats.map(({ icon: Icon, label, value, sub, to, c }) => (
           <Link key={label} to={to} className="card flex items-center gap-4 p-5 transition hover:shadow-lg">
@@ -63,7 +64,7 @@ export function AdminDashboard() {
       </div>
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <div className="card p-5">
-          <div className="mb-4 flex items-center justify-between"><h2 className="font-bold">Latest orders</h2><Link to="/admin/orders" className="text-sm font-semibold text-brand-700">See all</Link></div>
+          <div className="mb-4 flex items-center justify-between"><h2 className="font-bold">Latest orders</h2><Link to={`${ADMIN}/orders`} className="text-sm font-semibold text-brand-700">See all</Link></div>
           {d.orders.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No orders yet. They will appear here as soon as customers check out.</p> : (
             <div className="divide-y divide-slate-100">
               {d.orders.slice(0, 6).map((o) => (

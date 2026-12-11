@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { ExternalLink, Inbox, PackageSearch, LayoutDashboard, LogOut, Menu, Package, Settings, ShieldAlert, ShoppingBag, Star, X } from 'lucide-react'
 import { IS_DEMO, supabase } from '../../lib/supabase'
 import { Logo } from '../../components/ui'
+import { ADMIN } from '../../lib/adminPath'
 
 function Login() {
   const [email, setEmail] = useState('')
@@ -16,7 +17,7 @@ function Login() {
     e.preventDefault()
     setBusy(true); setMsg(null)
     if (mode === 'link') {
-      const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/admin` } })
+      const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}${ADMIN}` } })
       setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Check your email — we sent you a secure login link.' })
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -47,13 +48,13 @@ function Login() {
 }
 
 const NAV = [
-  { to: '/admin', end: true, icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/admin/products', icon: Package, label: 'Products' },
-  { to: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
-  { to: '/admin/requests', icon: PackageSearch, label: 'Requests' },
-  { to: '/admin/reviews', icon: Star, label: 'Reviews' },
-  { to: '/admin/messages', icon: Inbox, label: 'Messages' },
-  { to: '/admin/settings', icon: Settings, label: 'Settings' },
+  { to: ADMIN, end: true, icon: LayoutDashboard, label: 'Dashboard' },
+  { to: `${ADMIN}/products`, icon: Package, label: 'Products' },
+  { to: `${ADMIN}/orders`, icon: ShoppingBag, label: 'Orders' },
+  { to: `${ADMIN}/requests`, icon: PackageSearch, label: 'Requests' },
+  { to: `${ADMIN}/reviews`, icon: Star, label: 'Reviews' },
+  { to: `${ADMIN}/messages`, icon: Inbox, label: 'Messages' },
+  { to: `${ADMIN}/settings`, icon: Settings, label: 'Settings' },
 ]
 
 export default function AdminShell() {

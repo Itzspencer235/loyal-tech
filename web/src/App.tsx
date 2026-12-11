@@ -13,6 +13,7 @@ import { CartPage, CheckoutPage, OrderSuccessPage, WishlistPage } from './pages/
 import RequestPage from './pages/RequestPage'
 import AccountPage from './pages/Account'
 import { AboutPage, ContactPage, FaqPage, NotFoundPage, ServicesPage } from './pages/InfoPages'
+import { ADMIN } from './lib/adminPath'
 const AdminShell = lazy(() => import('./pages/admin/AdminShell'))
 const admin = () => import('./pages/admin/AdminPages')
 const AdminDashboard = lazy(() => admin().then((m) => ({ default: m.AdminDashboard })))
@@ -46,7 +47,7 @@ export default function App() {
             <Route path="account" element={<AccountPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
-          <Route path="admin" element={<AdminShell />}>
+          <Route path={ADMIN.slice(1)} element={<AdminShell />}>
             <Route index element={<AdminDashboard />} />
             <Route path="products" element={<AdminProducts />} />
             <Route path="orders" element={<AdminOrders />} />

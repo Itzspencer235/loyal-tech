@@ -6,7 +6,7 @@ Website for **Loyal Tech** (Kigali, Rwanda): every product shown with photos and
 
 ## Pages
 
-| Customer side | Admin dashboard (`/admin`) |
+| Customer side | Admin dashboard (`/loyaltech250/admin`, not linked on the public site) |
 |---|---|
 | Home, Shop (search, category, brand, condition, sort) | Dashboard: new orders, monthly sales, low stock |
 | Product page (gallery, specs, reviews, WhatsApp order) | Products: add/edit, photo upload, price, stock, featured, hide |
@@ -26,7 +26,7 @@ Website for **Loyal Tech** (Kigali, Rwanda): every product shown with photos and
 1. Supabase → **SQL Editor** → paste all of `supabase/setup.sql` → **Run** (once).
 2. **Edge Functions** → **Deploy a new function** → **Via Editor** → name it `storefront`, paste `supabase/functions/storefront/index.ts`, and turn **off** "Verify JWT" (the function checks admins itself) → Deploy.
 3. **Edge Functions → Secrets**: `GEMINI_API_KEY`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
-4. **Authentication → URL Configuration**: Site URL = the Netlify address; Redirect URLs = `https://YOUR-SITE/admin` and `https://YOUR-SITE/account`.
+4. **Authentication → URL Configuration**: Site URL = the Netlify address; Redirect URLs = `https://YOUR-SITE/**` and `https://YOUR-SITE/account`.
 5. Netlify environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_CLOUDINARY_CLOUD_NAME` → Trigger deploy.
 
 ## Product photos (Cloudinary)
@@ -47,7 +47,7 @@ npm run dev
 - Root directory: `web` · Build command: `npm run build` · Output: `dist`
 - Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (values in `web/.env.example`)
 - SPA routing is already configured (`vercel.json`, `public/_redirects`).
-- After deploying, in Supabase → **Authentication → URL Configuration**, set **Site URL** to the live domain and add `https://YOUR-DOMAIN/admin` to the redirect URLs, so the admin login link works.
+- After deploying, in Supabase → **Authentication → URL Configuration**, set **Site URL** to the live domain and add `https://YOUR-DOMAIN/**` to the redirect URLs, so the admin login link works.
 
 ## Turn on email (Brevo)
 
@@ -60,7 +60,7 @@ Until these are set, orders and messages are still saved and visible in the dash
 
 ## Admin access
 
-Admins are listed in the `admins` table (currently `kwizerayvesmelody@gmail.com` and `ignaziankiboussoubo@gmail.com`). Go to `/admin`, enter the email, and click the login link sent to that inbox.
+Admins are listed in the `admins` table (currently `kwizerayvesmelody@gmail.com`, `ignaziankiboussoubo@gmail.com` and `loyaltech250@gmail.com`). Go to `/loyaltech250/admin` (change it in `web/src/lib/adminPath.ts`), enter the email, and click the login link sent to that inbox.
 
 ## Database
 

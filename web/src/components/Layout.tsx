@@ -7,6 +7,7 @@ import { waLink } from '../lib/format'
 import { Instagram, Logo } from './ui'
 import { useScrollY } from './Motion'
 import Assistant from './Assistant'
+import { ADMIN } from '../lib/adminPath'
 
 const NAV = [
   { to: '/shop', label: 'Shop' },
@@ -75,7 +76,7 @@ function Header() {
           <div className="ml-auto flex items-center gap-1 md:ml-0">
             <div className="mr-1 hidden sm:block"><LangSwitch /></div>
             {isAdmin && (
-              <Link to="/admin" className="mr-1 hidden h-10 items-center gap-1.5 rounded-full bg-navy-900 px-4 text-sm font-semibold text-white hover:bg-navy-800 md:flex">
+              <Link to={ADMIN} className="mr-1 hidden h-10 items-center gap-1.5 rounded-full bg-navy-900 px-4 text-sm font-semibold text-white hover:bg-navy-800 md:flex">
                 <LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}
               </Link>
             )}
@@ -122,7 +123,7 @@ function Header() {
               <NavLink key={n.to} to={n.to} className="block rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50">{tr(n.label)}</NavLink>
             ))}
             <NavLink to="/account" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50"><User className="h-4 w-4" /> {session ? tr('My account') : tr('Sign in')}</NavLink>
-            {isAdmin && <NavLink to="/admin" className="flex items-center gap-2 rounded-xl bg-navy-900 px-4 py-3 font-semibold text-white"><LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}</NavLink>}
+            {isAdmin && <NavLink to={ADMIN} className="flex items-center gap-2 rounded-xl bg-navy-900 px-4 py-3 font-semibold text-white"><LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}</NavLink>}
             <a href={waLink(settings.whatsapp, 'Hello Loyal Tech!')} target="_blank" rel="noreferrer" className="btn-whatsapp mt-2 w-full">
               <MessageCircle className="h-4 w-4" /> {tr('Chat on WhatsApp')}
             </a>
@@ -182,7 +183,7 @@ function Footer() {
       <div className="relative border-t border-white/10">
         <div className="container-x flex flex-col items-center justify-between gap-2 py-6 text-xs sm:flex-row">
           <span>© {new Date().getFullYear()} Loyal Tech. All rights reserved.</span>
-          <span>{tr('Prices in Rwandan Francs (RWF)')} · <Link to="/admin" className="hover:text-white">{tr('Staff login')}</Link></span>
+          <span>{tr('Prices in Rwandan Francs (RWF)')}</span>
         </div>
       </div>
     </footer>

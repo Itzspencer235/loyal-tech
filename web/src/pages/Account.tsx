@@ -9,6 +9,7 @@ import { rwf, timeAgo } from '../lib/format'
 import { Logo } from '../components/ui'
 import { LaptopArt, MouseArt } from '../components/Devices'
 import { Reveal } from '../components/Motion'
+import { ADMIN } from '../lib/adminPath'
 
 function GoogleIcon() {
   return (
@@ -146,7 +147,7 @@ export default function AccountPage() {
             <div><p className="text-sm text-slate-500">{tr('Welcome back')}</p><h1 className="text-3xl font-bold text-navy-900">{profile?.full_name || 'My account'}</h1></div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {isAdmin && <Link to="/admin" className="btn-dark"><LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}</Link>}
+            {isAdmin && <Link to={ADMIN} className="btn-dark"><LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}</Link>}
             <button onClick={() => supabase.auth.signOut()} className="btn-outline"><LogOut className="h-4 w-4" /> {tr('Sign out')}</button>
           </div>
         </Reveal>
