@@ -23,7 +23,16 @@
 
 :root { --hdr: 73px; }
 @media (min-width: 1024px) { :root { --hdr: 121px; } }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; overflow-x: clip; }
+html, body { max-width: 100%; }
+body { overflow-x: clip; }
+/* Phones zoom in on any text box under 16px; keep them at 16px so the page never jumps. */
+@media (max-width: 639px) { input, select, textarea { font-size: 16px !important; } }
+/* AI chat open on a phone: freeze the page behind it and hide the floating buttons. */
+@media (max-width: 639px) {
+  html.chat-open, html.chat-open body { overflow: hidden; height: 100%; overscroll-behavior: none; }
+  html.chat-open .pulse-ring { display: none; }
+}
 body { @apply bg-[#f5f7fb] text-slate-900 antialiased; }
 h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
 
