@@ -411,4 +411,10 @@ export const fr: Record<string, string> = {
   "Confirm on WhatsApp & receive": "Confirmez sur WhatsApp et recevez",
   "Your order comes to us on WhatsApp and we deliver across Kigali.": "Votre commande nous parvient sur WhatsApp et nous livrons partout à Kigali.",
   "Staff dashboard": "Espace gestion",
+  "View full screen": "Voir en plein écran",
+  "Full screen": "Plein écran",
+  "Zoom in": "Zoomer",
+  "Zoom out": "Dézoomer",
+  "Previous photo": "Photo précédente",
+  "Next photo": "Photo suivante",
 }

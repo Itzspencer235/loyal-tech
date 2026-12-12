@@ -28,6 +28,7 @@ html, body { max-width: 100%; }
 body { overflow-x: clip; }
 /* Phones zoom in on any text box under 16px; keep them at 16px so the page never jumps. */
 @media (max-width: 639px) { input, select, textarea { font-size: 16px !important; } }
+html.lock-scroll, html.lock-scroll body { overflow: hidden; overscroll-behavior: none; }
 /* AI chat open on a phone: freeze the page behind it and hide the floating buttons. */
 @media (max-width: 639px) {
   html.chat-open, html.chat-open body { overflow: hidden; height: 100%; overscroll-behavior: none; }

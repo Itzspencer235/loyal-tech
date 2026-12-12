@@ -411,4 +411,10 @@ export const rw: Record<string, string> = {
   "Confirm on WhatsApp & receive": "Emeza kuri WhatsApp maze wakire",
   "Your order comes to us on WhatsApp and we deliver across Kigali.": "Itumiza ryawe ritugeraho kuri WhatsApp kandi tukakugezaho aho uri hose i Kigali.",
   "Staff dashboard": "Ikibaho cy'abakozi",
+  "View full screen": "Reba ifoto nini",
+  "Full screen": "Ifoto nini",
+  "Zoom in": "Egereza",
+  "Zoom out": "Igiza kure",
+  "Previous photo": "Ifoto ibanza",
+  "Next photo": "Ifoto ikurikira",
 }

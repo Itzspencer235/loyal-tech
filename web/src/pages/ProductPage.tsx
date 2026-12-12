@@ -1,12 +1,13 @@
 import { useT } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Check, ChevronRight, Heart, Minus, MessageCircle, PackageX, Plus, ShieldCheck, ShoppingCart, Star, Truck, RefreshCw } from 'lucide-react'
+import { Check, ChevronRight, Heart, Maximize2, Minus, MessageCircle, PackageX, Plus, ShieldCheck, ShoppingCart, Star, Truck, RefreshCw } from 'lucide-react'
 import { supabase, PRODUCT_SELECT, type Product, type Review } from '../lib/supabase'
 import { useStore } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { conditionLabel, imgUrl, rwf, timeAgo, productUrl, waLink } from '../lib/format'
 import { Empty, ProductCard, ProductImage, Stars } from '../components/ui'
+import Lightbox from '../components/Lightbox'
 
 function ReviewForm({ productId, onDone }: { productId: number; onDone: () => void }) {
   const tr = useT()
@@ -58,6 +59,7 @@ export default function ProductPage() {
   const [reviews, setReviews] = useState<Review[]>([])
   const [related, setRelated] = useState<Product[]>([])
   const [img, setImg] = useState(0)
+  const [full, setFull] = useState(false)
   const [qty, setQty] = useState(1)
   const [tab, setTab] = useState<'specs' | 'reviews'>('specs')
   const [submitted, setSubmitted] = useState(false)
@@ -98,9 +100,17 @@ export default function ProductPage() {
       <div className="mt-6 grid gap-10 lg:grid-cols-2">
         <div>
           <div className="card relative aspect-square overflow-hidden p-8">
-            <ProductImage width={1200} product={{ ...p, images: p.images.length ? [p.images[img]] : [] }} />
-            {discount > 0 && <span className="absolute left-5 top-5 rounded-full bg-red-500 px-3 py-1 text-sm font-bold text-white">-{discount}%</span>}
+            {p.images.length > 0 ? (
+              <button type="button" onClick={() => setFull(true)} aria-label={tr('View full screen')} className="group block h-full w-full cursor-zoom-in">
+                <ProductImage width={1200} product={{ ...p, images: [p.images[img]] }} />
+                <span className="absolute bottom-4 right-4 flex items-center gap-1.5 rounded-full bg-navy-900/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur transition group-hover:bg-navy-900">
+                  <Maximize2 className="h-3.5 w-3.5" /> {tr('Full screen')}
+                </span>
+              </button>
+            ) : <ProductImage width={1200} product={p} />}
+            {discount > 0 && <span className="pointer-events-none absolute left-5 top-5 rounded-full bg-red-500 px-3 py-1 text-sm font-bold text-white">-{discount}%</span>}
           </div>
+          {full && <Lightbox images={p.images} start={img} alt={p.name} onClose={(i) => { setImg(i); setFull(false) }} />}
           {p.images.length > 1 && (
             <div className="mt-4 grid grid-cols-5 gap-3">
               {p.images.map((src, i) => (
@@ -121,9 +131,9 @@ export default function ProductPage() {
           <button onClick={() => setTab('reviews')} className="mt-3 flex items-center gap-2 text-sm text-slate-600">
             <Stars value={avg} /> {reviews.length ? `${avg.toFixed(1)} · ${tr(reviews.length > 1 ? '{n} reviews' : '{n} review', { n: reviews.length })}` : tr('No reviews yet — be the first')}
           </button>
-          <div className="mt-6 flex items-baseline gap-3">
-            <span className="text-4xl font-extrabold text-navy-900">{rwf(p.price)}</span>
-            {discount > 0 && <span className="text-lg text-slate-400 line-through">{rwf(p.old_price!)}</span>}
+          <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="whitespace-nowrap text-3xl font-extrabold text-navy-900 sm:text-4xl">{rwf(p.price)}</span>
+            {discount > 0 && <span className="whitespace-nowrap text-lg text-slate-400 line-through">{rwf(p.old_price!)}</span>}
           </div>
           <p className={`mt-3 flex items-center gap-2 text-sm font-semibold ${p.stock > 0 ? 'text-green-700' : 'text-red-600'}`}>
             <span className={`h-2 w-2 rounded-full ${p.stock > 0 ? 'bg-green-500' : 'bg-red-500'}`} />
