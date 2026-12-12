@@ -417,4 +417,7 @@ export const rw: Record<string, string> = {
   "Zoom out": "Igiza kure",
   "Previous photo": "Ifoto ibanza",
   "Next photo": "Ifoto ikurikira",
+  "Zoom": "Kwegereza",
+  "Reset zoom": "Garura uko yari iri",
+  "Pinch or use the slider to zoom \u00b7 drag to move around": "Egereza ukoresheje intoki ebyiri cyangwa umurongo · kurura urebe ahandi ku ifoto",
 }

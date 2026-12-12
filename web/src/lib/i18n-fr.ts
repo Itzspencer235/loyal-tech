@@ -417,4 +417,7 @@ export const fr: Record<string, string> = {
   "Zoom out": "Dézoomer",
   "Previous photo": "Photo précédente",
   "Next photo": "Photo suivante",
+  "Zoom": "Zoom",
+  "Reset zoom": "Réinitialiser le zoom",
+  "Pinch or use the slider to zoom \u00b7 drag to move around": "Pincez ou utilisez le curseur pour zoomer · faites glisser pour vous déplacer",
 }
