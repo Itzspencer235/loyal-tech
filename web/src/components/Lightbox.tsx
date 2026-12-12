@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { imgUrl } from '../lib/format'
 import { useT } from '../lib/i18n'
 
@@ -8,9 +8,8 @@ const MAX = 5
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 // Full-screen photo viewer.
-// Zoom is fully in the user's hands: pinch with two fingers, mouse wheel / trackpad,
-// or the − / + buttons, to any level from 100% to 500%. Drag to move around while zoomed.
-// Double-tap is a shortcut (zoom to that spot / back to fit). Swipe to change photo when not zoomed.
+// Zoom with a two-finger pinch (mouse wheel / trackpad on a computer), 100%–500%.
+// Drag to move around while zoomed. Swipe to change photo when not zoomed.
 export default function Lightbox({ images, start, alt, onClose }: { images: string[]; start: number; alt: string; onClose: (i: number) => void }) {
   const tr = useT()
   const n = images.length
@@ -23,7 +22,6 @@ export default function Lightbox({ images, start, alt, onClose }: { images: stri
 
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<{ startX: number; startY: number; vx: number; vy: number; dist: number; s: number; midX: number; midY: number; moved: boolean } | null>(null)
-  const lastTap = useRef(0)
 
   // Keep the photo from being dragged completely off screen.
   const fit = useCallback((s: number, x: number, y: number) => {
@@ -139,14 +137,8 @@ export default function Lightbox({ images, start, alt, onClose }: { images: stri
       else if (dy > 100 && Math.abs(dy) > Math.abs(dx)) onClose(i)
       return
     }
-    if (!g.moved) {
-      const now = Date.now()
-      if (now - lastTap.current < 300) { lastTap.current = 0; zoomTo(view.current.s > 1 ? 1 : 2.5, e.clientX, e.clientY) }
-      else lastTap.current = now
-    }
   }
 
-  const pct = Math.round(v.s * 100)
   const btn = 'grid h-11 w-11 place-items-center rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30'
 
   return (
@@ -182,21 +174,7 @@ export default function Lightbox({ images, start, alt, onClose }: { images: stri
       </div>
 
       <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
-        {/* Zoom controls: − / slider / + / reset */}
-        <div className="mx-auto flex max-w-md items-center gap-2">
-          <button onClick={() => zoomTo(v.s - 0.5)} disabled={v.s <= MIN} aria-label={tr('Zoom out')} className={btn}><Minus className="h-5 w-5" /></button>
-          <input
-            type="range" min={MIN} max={MAX} step={0.05} value={v.s}
-            onChange={(e) => zoomTo(Number(e.target.value))}
-            aria-label={tr('Zoom')}
-            className="h-2 min-w-0 flex-1 cursor-pointer accent-brand-500"
-          />
-          <button onClick={() => zoomTo(v.s + 0.5)} disabled={v.s >= MAX} aria-label={tr('Zoom in')} className={btn}><Plus className="h-5 w-5" /></button>
-          <button onClick={() => zoomTo(1)} disabled={v.s === 1} aria-label={tr('Reset zoom')} className="flex h-11 min-w-[4.5rem] items-center justify-center gap-1 rounded-full bg-white/10 px-3 text-sm font-semibold tabular-nums hover:bg-white/20 disabled:opacity-60">
-            {v.s > 1 && <RotateCcw className="h-3.5 w-3.5" />}{pct}%
-          </button>
-        </div>
-        <p className="mt-2 text-center text-xs text-white/50">{tr('Pinch or use the slider to zoom · drag to move around')}</p>
+        <p className="text-center text-xs text-white/50">{tr('Pinch to zoom · drag to move around')}</p>
         {n > 1 && (
           <div className="mt-3 flex justify-center gap-2 overflow-x-auto">
             {images.map((src, k) => (
