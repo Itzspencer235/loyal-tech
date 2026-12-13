@@ -10,21 +10,21 @@ export function shareText(p: Product, s: Settings): string {
   if (meta) lines.push(meta)
   lines.push('')
   if (pr.flash && pr.endsAt) {
-    lines.push(`🔥 FLASH SALE: *${rwf(pr.price)}*  (was ${rwf(pr.old ?? p.price)})`)
+    lines.push(`FLASH SALE: *${rwf(pr.price)}*  (was ${rwf(pr.old ?? p.price)})`)
     lines.push(`Ends ${new Date(pr.endsAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)
   } else {
-    if (pr.old && pr.old > pr.price) lines.push(`~${rwf(pr.old)}~`)
-    lines.push(`💰 *${rwf(pr.price)}*`)
+    if (pr.old && pr.old > pr.price) lines.push(`Was ${rwf(pr.old)}`)
+    lines.push(`Price: *${rwf(pr.price)}*`)
   }
   const specs = (p.specs ?? '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 5)
-  if (specs.length) { lines.push(''); specs.forEach((x) => lines.push(`• ${x}`)) }
+  if (specs.length) { lines.push(''); specs.forEach((x) => lines.push(`- ${x}`)) }
   lines.push('')
-  lines.push(`🛡️ ${p.warranty || s.default_warranty}`)
-  lines.push(p.stock > 0 ? (p.stock <= 3 ? `✅ In stock — only ${p.stock} left` : '✅ In stock') : '⛔ Out of stock')
+  lines.push(`Warranty: ${p.warranty || s.default_warranty}`)
+  lines.push(p.stock > 0 ? (p.stock <= 3 ? `In stock (only ${p.stock} left)` : 'In stock') : 'Out of stock')
   lines.push('')
-  lines.push(`🛒 Order here: ${productUrl(p.slug)}`)
-  lines.push(`📞 WhatsApp / call: ${s.phone}`)
-  if (s.address) lines.push(`📍 ${s.address}`)
+  lines.push(`Order here: ${productUrl(p.slug)}`)
+  lines.push(`WhatsApp / call: ${s.phone}`)
+  if (s.address) lines.push(`Visit us: ${s.address}`)
   return lines.join('\n')
 }
 
@@ -32,7 +32,9 @@ export function shareText(p: Product, s: Settings): string {
 export async function photoFile(url: string, name: string): Promise<File | null> {
   try {
     const u = imgUrl(url, 1080)
-    const res = await fetch(u, { mode: 'cors' })
+    // fetched through our own site first (always allowed); direct as a fallback
+    let res = await fetch(`/api/share-image?u=${encodeURIComponent(u)}`).catch(() => null)
+    if (!res || !res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) res = await fetch(u, { mode: 'cors' })
     if (!res.ok) return null
     let blob = await res.blob()
     if (blob.type !== 'image/jpeg' && blob.type !== 'image/png') {

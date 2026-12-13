@@ -35,6 +35,7 @@ export function ShareDialog({ product, settings, onClose }: { product: Product; 
 
   const sharePhotos = async () => {
     setNote('')
+    try { await navigator.clipboard.writeText(text) } catch { /* ignore */ }
     try {
       await navigator.share({ files: shareFiles, text, title: product.name })
     } catch (e) { if ((e as Error).name !== 'AbortError') setNote('Sharing did not work on this device — use “Open WhatsApp” instead.') }
@@ -83,7 +84,7 @@ export function ShareDialog({ product, settings, onClose }: { product: Product; 
           </div>
           <p className="text-xs text-slate-500">
             {canFiles
-              ? 'Photos + details go together in one message. Choose WhatsApp (or Instagram, Telegram…) in the list that opens.'
+              ? 'Photos + details go together. The details are also copied, so if WhatsApp shows only photos, just paste them as the caption. Choose WhatsApp (or Instagram, Telegram…) in the list that opens.'
               : 'On a phone, “Share photos + details” sends the photos too. Here, the product link shows its photo and price as a preview in WhatsApp.'}
             {' '}Link: <span className="break-all font-mono">{productUrl(product.slug)}</span>
           </p>
