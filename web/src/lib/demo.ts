@@ -174,11 +174,20 @@ export const demoClient: any = {
         }, error: null }
       }
       if (body.action === 'identify') return { data: { item: 'Laptop (demo reading)', category: 'laptop', details: 'Demo preview: on the live site Gemini reads the photo and fills in the brand, model and visible specs.' }, error: null }
+      const fail = (m: string) => ({ data: null, error: { context: { json: async () => ({ error: m }) } } })
       if (body.action === 'request') {
         const request_number = `RQ-${Math.floor(10000 + Math.random() * 90000)}`
         product_requests.unshift({ id: 'r' + ++seq, request_number, user_id: 'demo-user', name: body.name, phone: body.phone, email: body.email || null, item: body.item || 'See photo', details: body.details || null, budget: Number(body.budget) || null, condition: body.condition, photos: body.photos ?? [], ai_summary: body.ai_summary || null, status: 'new', quote_price: null, admin_note: null, created_at: new Date().toISOString() })
         return { data: { ok: true, request_number }, error: null }
       }
+      if (body.action === 'track_request') {
+        const r = product_requests.find((x: any) => x.request_number === String(body.request_number).toUpperCase())
+        const d = (v: string) => v.replace(/\D/g, '').slice(-9)
+        if (!r || d(r.phone) !== d(String(body.phone))) return fail('We could not find a request with those details.')
+        return { data: { request: r, shop: { phone: settings[0].phone, whatsapp: settings[0].whatsapp, email: settings[0].email, address: settings[0].address } }, error: null }
+      }
+      if (body.action === 'request_status') { const r = product_requests.find((x: any) => x.id === body.request_id); if (r) { if (body.status) r.status = body.status; if (body.quote_price !== undefined) r.quote_price = body.quote_price } return { data: { ok: true, emailed: false, hasEmail: false }, error: null } }
+      if (body.action === 'email_test') return { data: { ok: true, to: settings[0].email, reason: '' }, error: null }
       if (body.action === 'assistant') {
         const q = String(body.messages[body.messages.length - 1].text).toLowerCase()
         const budget = Number((q.match(/(\d[\d,. ]{2,})/)?.[1] ?? '').replace(/[^\d]/g, '')) || Infinity
@@ -191,7 +200,6 @@ export const demoClient: any = {
           : 'Nothing in stock matches that yet — send us a request with a photo and your budget and we will find it. (Demo answer — the live site uses Gemini.)'
         return { data: { reply, product_ids: fits.map((p) => p.id) }, error: null }
       }
-      const fail = (m: string) => ({ data: null, error: { context: { json: async () => ({ error: m }) } } })
       const eff = (p: any) => (p.sale_ends_at && new Date(p.sale_ends_at).getTime() <= Date.now() && p.old_price ? p.old_price : p.price)
       const promoFor = (code: string, items: any[]) => {
         const c = promo_codes.find((x) => x.code === String(code || '').trim().toUpperCase())

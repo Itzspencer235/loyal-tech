@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, Check, FileDown, PackageSearch, Share2, Sparkles, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
+  AlertTriangle, Mail, Check, FileDown, PackageSearch, Share2, Sparkles, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
 } from 'lucide-react'
 import { IS_DEMO, callStorefront, supabase, PRODUCT_SELECT, type Order, type Product, type ProductRequest, type Review, type Settings } from '../../lib/supabase'
 import { useStore } from '../../lib/store'
@@ -500,6 +500,25 @@ export function AdminMessages() {
 }
 
 /* ---------------- Settings ---------------- */
+function EmailTest() {
+  const [st, setSt] = useState<{ busy?: boolean; ok?: boolean; text?: string }>({})
+  const run = async () => {
+    setSt({ busy: true })
+    try {
+      const r = await callStorefront<{ ok: boolean; to: string; reason: string }>({ action: 'email_test' })
+      setSt(r.ok ? { ok: true, text: `Sent to ${r.to}. Check that inbox (and Spam).` } : { ok: false, text: r.reason || 'The email could not be sent.' })
+    } catch (e) { setSt({ ok: false, text: (e as Error).message }) }
+  }
+  return (
+    <div className="rounded-2xl border border-slate-200 p-4">
+      <p className="font-bold">Email check</p>
+      <p className="mt-1 text-sm text-slate-500">Order and request emails go out through Brevo. Press the button to send a test email to the shop address above and see what is wrong if it fails.</p>
+      <button type="button" onClick={run} disabled={st.busy} className="btn-outline mt-3 !py-2">{st.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Send test email</button>
+      {st.text && <p className={`mt-3 rounded-xl p-3 text-sm font-medium ${st.ok ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{st.text}</p>}
+    </div>
+  )
+}
+
 export function AdminSettings() {
   const [s, setS] = useState<Settings | null>(null)
   const [saved, setSaved] = useState(false)
@@ -532,6 +551,7 @@ export function AdminSettings() {
           <label className="label" htmlFor="s-low">Low-stock alert: warn me when a product has this many left or fewer</label>
           <input id="s-low" type="number" min={0} max={50} className="input" value={s.low_stock_threshold} onChange={(e) => setS({ ...s, low_stock_threshold: Math.max(0, Number(e.target.value)) })} />
         </div>
+        <EmailTest />
         <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
           <p className="font-bold">Website features <span className="font-normal text-slate-500">— switch off if you do not want them</span></p>
           {([['enable_filters', 'Shop filters (RAM, storage, processor, screen, price)'], ['enable_compare', 'Compare products side by side']] as const).map(([k, label]) => (
@@ -554,7 +574,8 @@ const REQ_STATUS: Record<ProductRequest['status'], string> = {
   new: 'bg-blue-50 text-blue-700', sourcing: 'bg-amber-50 text-amber-700', quoted: 'bg-violet-50 text-violet-700', done: 'bg-green-50 text-green-700', declined: 'bg-slate-100 text-slate-500',
 }
 
-function RequestCard({ r, onChange }: { r: ProductRequest; onChange: (patch: Partial<ProductRequest>) => void }) {
+function RequestCard({ r, onChange }: { r: ProductRequest; onChange: (patch: Partial<ProductRequest>, note?: string) => void }) {
+  const [note, setNote] = useState('')
   const [urls, setUrls] = useState<string[]>([])
   const [big, setBig] = useState<string | null>(null)
   const [quote, setQuote] = useState(r.quote_price ? String(r.quote_price) : '')
@@ -586,14 +607,15 @@ function RequestCard({ r, onChange }: { r: ProductRequest; onChange: (patch: Par
         <span>Budget: <b className="text-navy-900">{r.budget ? rwf(r.budget) : '—'}</b></span>
         <span>Condition: <b className="capitalize text-navy-900">{r.condition ?? 'any'}</b></span>
       </div>
-      <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Message for the customer (optional, goes in the email)" maxLength={300} className="mt-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
         <div>
           <label className="mb-1 block text-xs font-semibold text-slate-500" htmlFor={`q-${r.id}`}>Your price (RWF)</label>
           <input id={`q-${r.id}`} inputMode="numeric" value={quote} onChange={(e) => setQuote(e.target.value.replace(/\D/g, ''))}
             onBlur={() => { const v = quote ? Number(quote) : null; if (v !== r.quote_price) onChange({ quote_price: v, ...(v && r.status === 'new' ? { status: 'quoted' } : {}) }) }}
             className="w-36 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
         </div>
-        <select value={r.status} onChange={(e) => onChange({ status: e.target.value as ProductRequest['status'] })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" aria-label="Status">
+        <select value={r.status} onChange={(e) => { onChange({ status: e.target.value as ProductRequest['status'] }, note.trim() || undefined); setNote('') }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" aria-label="Status">
           {(['new', 'sourcing', 'quoted', 'done', 'declined'] as const).map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
         </select>
         <a href={waLink(toWa(r.phone), msg)} target="_blank" rel="noreferrer" className="btn-whatsapp !rounded-lg !px-4 !py-2 text-xs"><MessageCircle className="h-4 w-4" /> Reply on WhatsApp</a>
@@ -614,9 +636,17 @@ export function AdminRequests() {
   useEffect(() => {
     supabase.from('product_requests').select('*').order('created_at', { ascending: false }).then(({ data }) => setList((data as ProductRequest[]) ?? []))
   }, [])
-  const patch = async (r: ProductRequest, p: Partial<ProductRequest>) => {
+  const [msg, setMsg] = useState('')
+  const patch = async (r: ProductRequest, p: Partial<ProductRequest>, note?: string) => {
+    setMsg('')
     setList((l) => l?.map((x) => (x.id === r.id ? { ...x, ...p } : x)) ?? null)
-    await supabase.from('product_requests').update(p).eq('id', r.id)
+    try {
+      const out = await callStorefront<{ emailed?: boolean; reason?: string; hasEmail?: boolean }>({ action: 'request_status', request_id: r.id, status: p.status, quote_price: p.quote_price, note })
+      if (p.status && p.status !== r.status) setMsg(!out.hasEmail ? 'Updated. This customer gave no email, so none was sent — use WhatsApp.' : out.emailed ? `Updated. ${r.name} was told by email.` : `Updated, but the email was not sent. ${out.reason ?? ''}`)
+    } catch (e) {
+      setList((l) => l?.map((x) => (x.id === r.id ? r : x)) ?? null)
+      setMsg(`Could not update: ${(e as Error).message}`)
+    }
   }
   const shown = (list ?? []).filter((r) => !filter || r.status === filter)
   return (
@@ -629,8 +659,9 @@ export function AdminRequests() {
           </button>
         ))}
       </div>
+      {msg && <p className="mb-4 rounded-xl bg-slate-100 p-3 text-sm font-medium text-slate-700">{msg}</p>}
       {list === null ? <Loader2 className="h-8 w-8 animate-spin text-brand-600" /> : shown.length === 0 ? <div className="card p-12 text-center text-slate-500">No requests here yet.</div> : (
-        <div className="grid gap-4 xl:grid-cols-2">{shown.map((r) => <RequestCard key={r.id} r={r} onChange={(p) => patch(r, p)} />)}</div>
+        <div className="grid gap-4 xl:grid-cols-2">{shown.map((r) => <RequestCard key={r.id} r={r} onChange={(p, n) => patch(r, p, n)} />)}</div>
       )}
     </>
   )

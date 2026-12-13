@@ -21,15 +21,21 @@ type Tracked = {
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
+type TrackedRequest = {
+  request: { request_number: string; name: string; item: string; budget: number | null; condition: string | null; status: string; quote_price: number | null; admin_note: string | null; created_at: string }
+  shop: { phone: string; whatsapp: string; email: string; address: string }
+}
+
 export default function TrackPage() {
   const tr = useT()
   useTitle('Track your order')
   const [params] = useSearchParams()
   const loc = useLocation()
   const { profile, settings } = useStore()
-  const [num, setNum] = useState((params.get('order') ?? '').toUpperCase())
+  const [num, setNum] = useState((params.get('order') ?? params.get('request') ?? '').toUpperCase())
   const [phone, setPhone] = useState(((loc.state as { phone?: string } | null)?.phone) ?? '')
   const [res, setRes] = useState<Tracked | null>(null)
+  const [rreq, setRreq] = useState<TrackedRequest | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -37,8 +43,11 @@ export default function TrackPage() {
 
   const look = async (n = num, p = phone) => {
     setBusy(true); setErr('')
-    try { setRes(await callStorefront<Tracked>({ action: 'track_order', order_number: n, phone: p })) }
-    catch (e) { setRes(null); setErr((e as Error).message) }
+    try {
+      if (/^\s*rq/i.test(n)) { setRes(null); setRreq(await callStorefront<TrackedRequest>({ action: 'track_request', request_number: n, phone: p })) }
+      else { setRreq(null); setRes(await callStorefront<Tracked>({ action: 'track_order', order_number: n, phone: p })) }
+    }
+    catch (e) { setRes(null); setRreq(null); setErr((e as Error).message) }
     finally { setBusy(false) }
   }
   // Coming from the success page the phone number is already known, so show the order straight away.
@@ -62,13 +71,54 @@ export default function TrackPage() {
       <PageHeader art="laptop" eyebrow={tr('Order tracking')} title={tr('Track your order')} text={tr('Enter your order number and the phone number you used when ordering.')} />
       <div className="container-x max-w-3xl py-10">
         <form onSubmit={(e) => { e.preventDefault(); look() }} className="card grid gap-4 p-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:p-6">
-          <label className="block"><span className="label">{tr('Order number')}</span>
-            <input value={num} onChange={(e) => setNum(e.target.value.toUpperCase())} placeholder="LT-1001" className="input" required autoCapitalize="characters" /></label>
+          <label className="block"><span className="label">{tr('Order or request number')}</span>
+            <input value={num} onChange={(e) => setNum(e.target.value.toUpperCase())} placeholder="LT-1001 / RQ-12345" className="input" required autoCapitalize="characters" /></label>
           <label className="block"><span className="label">{tr('Phone number')}</span>
             <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0788 000 000" inputMode="tel" className="input" required /></label>
           <button disabled={busy} className="btn-primary !py-3">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageSearch className="h-4 w-4" />} {tr('Track')}</button>
         </form>
         {err && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{err}</p>}
+
+        {rreq && (() => {
+          const q = rreq.request
+          const flow = ['new', 'sourcing', 'quoted', 'done']
+          const idx = flow.indexOf(q.status)
+          const declined = q.status === 'declined'
+          const rs = [
+            { icon: ClipboardCheck, title: tr('Request received'), text: tr('We will look for it and reply with photos and a price.') },
+            { icon: PackageSearch, title: tr('We are looking for it'), text: tr('We are searching for your product.') },
+            { icon: CheckCircle2, title: tr('Found — price ready'), text: q.quote_price ? `${tr('Our price')}: ${rwf(q.quote_price)}` : tr('We found it. We will send you the price.') },
+            { icon: Check, title: tr('Completed'), text: tr('Thank you for shopping with Loyal Tech!') },
+          ]
+          return (
+            <div className="mt-8 space-y-6">
+              <div className="card p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">{tr('Product request')}</p><p className="text-2xl font-extrabold text-navy-900">{q.request_number}</p><p className="text-sm text-slate-600">{q.item}</p></div>
+                  <button onClick={() => look()} className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700"><RefreshCw className="h-4 w-4" /> {tr('Refresh')}</button>
+                </div>
+                {declined ? (
+                  <div className="mt-5 flex items-start gap-3 rounded-xl bg-red-50 p-4 text-red-700"><XCircle className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-bold">{tr('We could not find it')}</p><p className="text-sm">{tr('Tell us if you would like us to look for an alternative.')}</p></div></div>
+                ) : (
+                  <ol className="mt-6">
+                    {rs.map((st, i) => {
+                      const done = i <= idx, current = i === idx
+                      return (
+                        <li key={i} className="relative flex gap-4 pb-6 last:pb-0">
+                          {i < rs.length - 1 && <span className={`absolute left-[19px] top-10 h-[calc(100%-2.5rem)] w-0.5 ${i < idx ? 'bg-brand-500' : 'bg-slate-200'}`} />}
+                          <span className={`z-10 grid h-10 w-10 shrink-0 place-items-center rounded-full ${done ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-400'} ${current ? 'ring-4 ring-brand-100' : ''}`}><st.icon className="h-5 w-5" /></span>
+                          <div className="min-w-0 pt-1.5"><p className={`font-bold ${done ? 'text-navy-900' : 'text-slate-400'}`}>{st.title}</p>{(current || done) && <p className="text-sm text-slate-500">{st.text}</p>}</div>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                )}
+                {q.admin_note && <p className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700">{q.admin_note}</p>}
+                <a href={waLink(rreq.shop.whatsapp, `Hello Loyal Tech, a question about my request ${q.request_number} (${q.item}).`)} target="_blank" rel="noreferrer" className="btn-whatsapp mt-5 w-full !py-3"><MessageCircle className="h-4 w-4" /> {tr('Ask about this request')}</a>
+              </div>
+            </div>
+          )
+        })()}
 
         {res && o && (
           <div className="mt-8 space-y-6">
@@ -123,7 +173,7 @@ export default function TrackPage() {
             </div>
           </div>
         )}
-        {!res && !err && <p className="mt-6 text-center text-sm text-slate-500">{tr('Lost your order number? It is in your confirmation email and on the order page. Or')} <Link to="/contact" className="font-semibold text-brand-700 underline">{tr('contact us')}</Link>.</p>}
+        {!res && !rreq && !err && <p className="mt-6 text-center text-sm text-slate-500">{tr('Lost your order number? It is in your confirmation email and on the order page. Or')} <Link to="/contact" className="font-semibold text-brand-700 underline">{tr('contact us')}</Link>.</p>}
       </div>
     </>
   )

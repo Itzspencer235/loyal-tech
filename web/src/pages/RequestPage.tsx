@@ -89,10 +89,12 @@ export default function RequestPage() {
               <h1 className="mt-4 text-3xl font-bold">{tr('Request sent!')}</h1>
               <p className="mt-2 text-slate-300">{tr("We'll look for it and get back to you with photos and a price.")}</p>
               <p className="mt-4 inline-block rounded-xl bg-white/10 px-5 py-2 text-2xl font-bold tracking-wider">{done}</p>
+              {f.email && <p className="mt-3 text-sm text-slate-300">{tr('We also sent this number to your email.')}</p>}
             </div>
             <div className="space-y-4 p-8">
               <a href={waLink(settings.whatsapp, text)} target="_blank" rel="noreferrer" className="btn-whatsapp w-full !py-4"><MessageCircle className="h-5 w-5" /> {tr('Also send it on WhatsApp')}</a>
               <div className="flex flex-wrap justify-center gap-3">
+                <Link to={`/track?request=${done}`} state={{ phone: f.phone }} className="btn-outline">{tr('Track this request')}</Link>
                 <Link to="/shop" className="btn-outline">{tr('Browse the shop')}</Link>
                 {session && <Link to="/account" className="btn-outline">{tr('Track in my account')}</Link>}
               </div>

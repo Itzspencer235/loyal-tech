@@ -8,6 +8,9 @@
 //   POST { action: "describe_product", images, name, brand, notes } (admins only) -> Gemini writes name, description, specs
 //   POST { action: "check_promo", code, items } -> discount for a promo code
 //   POST { action: "track_order", order_number, phone } -> status + history of one order (phone must match)
+//   POST { action: "track_request", request_number, phone } -> status of a product request (phone must match)
+//   POST { action: "request_status", request_id, status?, quote_price?, note? } (admins only) -> update + email the customer
+//   POST { action: "email_test" } (admins only) -> sends a test email to the shop address and reports why it failed
 //   POST { action: "order_status", order_id, status, note } (admins only) -> change status, log it, email the customer
 //   POST { action: "cloudinary_sign" } (admins only) -> signature for a direct product-photo upload to Cloudinary
 // Emails go out through Brevo when BREVO_API_KEY and BREVO_SENDER_EMAIL secrets are set.
@@ -212,7 +215,7 @@ ${catalog}`;
   }
 }
 
-async function productRequest(body: any, userId: string | null) {
+async function productRequest(body: any, userId: string | null, req: Request) {
   const r = {
     name: clean(body?.name, 80), phone: clean(body?.phone, 30), email: clean(body?.email, 120) || null,
     item: clean(body?.item, 160), details: clean(body?.details, 2000) || null,
@@ -247,6 +250,16 @@ async function productRequest(body: any, userId: string | null) {
       ${r.ai_summary ? `<p style="color:#475569">AI reading of the photo: ${esc(r.ai_summary)}</p>` : ""}
       ${links.map((u) => `<p><a href="${esc(u)}"><img src="${esc(u)}" alt="Photo" style="max-width:100%;border-radius:8px"></a></p>`).join("")}
       <p style="margin-top:20px"><a href="https://wa.me/${esc(r.phone.replace(/\D/g, "").replace(/^0/, "250"))}" style="background:#16a34a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Reply on WhatsApp</a></p>`), r.email ?? undefined);
+  if (r.email) {
+    const site = siteOrigin(req);
+    await sendEmail([{ email: r.email, name: r.name }], `We got your request ${saved.request_number}`,
+      wrap(`Request ${saved.request_number}`, `
+        <p>Hi ${esc(r.name)},</p>
+        <p>Thank you! We received your request for <b>${esc(r.item)}</b>. We will look for it and reply with photos and a price — usually the same day.</p>
+        <p style="font-size:20px;letter-spacing:2px;background:#f1f5f9;padding:12px 16px;border-radius:8px;display:inline-block"><b>${esc(saved.request_number)}</b></p>
+        ${site ? `<p>Follow your request any time: <a href="${esc(site)}/track?request=${encodeURIComponent(saved.request_number)}">${esc(site)}/track</a> (use this request number and your phone number).</p>` : `<p>Keep this number: you can use it to ask us about your request.</p>`}
+        <p>Questions? WhatsApp us at <a href="https://wa.me/${esc(s.whatsapp)}">${esc(s.phone)}</a>.</p>`), s.email);
+  }
   return json({ ok: true, request_number: saved.request_number });
 }
 
@@ -258,7 +271,11 @@ async function getSettings() {
 async function sendEmail(to: { email: string; name?: string }[], subject: string, html: string, replyTo?: string) {
   const key = Deno.env.get("BREVO_API_KEY");
   const sender = Deno.env.get("BREVO_SENDER_EMAIL");
-  if (!key || !sender) return { skipped: true };
+  if (!key || !sender) {
+    const reason = !key && !sender ? "BREVO_API_KEY and BREVO_SENDER_EMAIL secrets are missing" : !key ? "BREVO_API_KEY secret is missing" : "BREVO_SENDER_EMAIL secret is missing";
+    console.error("Email skipped:", reason);
+    return { skipped: true, reason };
+  }
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
@@ -270,8 +287,12 @@ async function sendEmail(to: { email: string; name?: string }[], subject: string
       ...(replyTo ? { replyTo: { email: replyTo } } : {}),
     }),
   });
-  if (!res.ok) console.error("Brevo error", res.status, await res.text());
-  return { ok: res.ok };
+  if (!res.ok) {
+    const detail = (await res.text()).slice(0, 300);
+    console.error("Brevo error", res.status, detail);
+    return { ok: false, status: res.status, reason: `Brevo said (${res.status}): ${detail}` };
+  }
+  return { ok: true };
 }
 
 const wrap = (title: string, inner: string) => `
@@ -497,8 +518,73 @@ async function orderStatus(body: any, req: Request) {
         ${trackingLine(req, o.order_number)}
         <p>Questions? WhatsApp us at <a href="https://wa.me/${esc(s.whatsapp)}">${esc(s.phone)}</a>.</p>`), s.email);
     emailed = Boolean((r as any).ok);
+    if (!emailed) console.error("order status email failed", (r as any).reason);
   }
   return json({ ok: true, emailed });
+}
+
+const REQ_STEP: Record<string, { title: string; text: (r: any) => string }> = {
+  sourcing: { title: "We are looking for it", text: () => "Good news — we have started searching for your product. We will contact you as soon as we have a price." },
+  quoted: { title: "We found it — here is our price", text: (r) => `We found what you asked for.${r.quote_price ? ` Our price: ${rwf(r.quote_price)}.` : ""} Reply to us on WhatsApp to reserve it.` },
+  done: { title: "Request completed", text: () => "Your request is now complete. Thank you for choosing Loyal Tech!" },
+  declined: { title: "We could not find it", text: () => "Sorry — we could not source this product right now. Tell us if you would like us to look for an alternative." },
+};
+
+async function trackRequest(body: any, req: Request) {
+  if (tooMany(req)) return json({ error: "Too many tries. Please wait a few minutes and try again." }, 429);
+  const num = clean(body?.request_number, 20).toUpperCase().replace(/\s+/g, "");
+  const phone = digits(body?.phone);
+  const notFound = json({ error: "We couldn't find a request with these details. Check the request number and the phone number you gave." }, 404);
+  if (!/^RQ-\d{4,8}$/.test(num) || phone.length < 8) return notFound;
+  const { data: r } = await db.from("product_requests").select("request_number,name,phone,item,budget,condition,status,quote_price,admin_note,created_at").eq("request_number", num).maybeSingle();
+  if (!r || !sameDigits(digits(r.phone), phone)) return notFound;
+  const s = await getSettings();
+  const { phone: _p, ...request } = r as any;
+  return json({ request, shop: { name: "Loyal Tech", phone: s.phone, whatsapp: s.whatsapp, email: s.email, address: s.address } });
+}
+
+async function requestStatus(body: any, req: Request) {
+  if (!(await isAdmin(req))) return json({ error: "Only shop admins can do this." }, 403);
+  const id = clean(body?.request_id, 60);
+  const { data: r } = await db.from("product_requests").select("id,request_number,name,email,item,status,quote_price,admin_note").eq("id", id).maybeSingle();
+  if (!r) return json({ error: "Request not found." }, 404);
+  const patch: Record<string, unknown> = {};
+  if (body?.status !== undefined) {
+    if (!["new", "sourcing", "quoted", "done", "declined"].includes(body.status)) return json({ error: "Unknown status." }, 400);
+    patch.status = body.status;
+  }
+  if (body?.quote_price !== undefined) patch.quote_price = Number(body.quote_price) > 0 ? Math.round(Number(body.quote_price)) : null;
+  const note = clean(body?.note, 300);
+  if (note) patch.admin_note = note;
+  if (!Object.keys(patch).length) return json({ ok: true, unchanged: true });
+  const { error } = await db.from("product_requests").update(patch).eq("id", r.id);
+  if (error) return json({ error: "Could not update the request." }, 500);
+  const next = { ...r, ...patch } as any;
+  let emailed = false, reason = "";
+  const statusChanged = patch.status && patch.status !== r.status;
+  const step = REQ_STEP[next.status];
+  if (statusChanged && step && r.email) {
+    const s = await getSettings();
+    const site = siteOrigin(req);
+    const out: any = await sendEmail([{ email: r.email, name: r.name }], `${step.title} — ${r.request_number}`,
+      wrap(`${step.title} · ${r.request_number}`, `
+        <p>Hi ${esc(r.name)},</p>
+        <p><b>${esc(r.item)}</b></p>
+        <p>${esc(step.text(next))}</p>
+        ${note ? `<p style="background:#f1f5f9;padding:10px 14px;border-radius:8px">${esc(note)}</p>` : ""}
+        ${site ? `<p>Follow your request: <a href="${esc(site)}/track?request=${encodeURIComponent(r.request_number)}">${esc(site)}/track</a></p>` : ""}
+        <p>Questions? WhatsApp us at <a href="https://wa.me/${esc(s.whatsapp)}">${esc(s.phone)}</a>.</p>`), s.email);
+    emailed = Boolean(out.ok); reason = out.reason ?? "";
+  }
+  return json({ ok: true, emailed, reason, hasEmail: Boolean(r.email) });
+}
+
+async function emailTest(req: Request) {
+  if (!(await isAdmin(req))) return json({ error: "Only shop admins can do this." }, 403);
+  const s = await getSettings();
+  const out: any = await sendEmail([{ email: s.email, name: "Loyal Tech" }], "Loyal Tech test email",
+    wrap("Email test", `<p>If you can read this, order and request emails are working. 🎉</p><p>Sent to the shop email set in Settings: <b>${esc(s.email)}</b></p>`));
+  return json({ ok: Boolean(out.ok), to: s.email, reason: out.reason ?? "" });
 }
 
 async function contact(body: any) {
@@ -534,9 +620,12 @@ Deno.serve(async (req) => {
     if (body?.action === "place_order") return await placeOrder(body, await userIdFrom(req), req);
     if (body?.action === "check_promo") return await promoAction(body);
     if (body?.action === "track_order") return await trackOrder(body, req);
+    if (body?.action === "track_request") return await trackRequest(body, req);
+    if (body?.action === "request_status") return await requestStatus(body, req);
+    if (body?.action === "email_test") return await emailTest(req);
     if (body?.action === "order_status") return await orderStatus(body, req);
     if (body?.action === "contact") return await contact(body);
-    if (body?.action === "request") return await productRequest(body, await userIdFrom(req));
+    if (body?.action === "request") return await productRequest(body, await userIdFrom(req), req);
     if (body?.action === "identify") return await identify(body);
     if (body?.action === "assistant") return await assistant(body);
     if (body?.action === "describe_product") return await describeProduct(body, req);
