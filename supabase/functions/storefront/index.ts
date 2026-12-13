@@ -188,7 +188,32 @@ async function identify(body: any) {
   }
 }
 
-async function assistant(body: any) {
+const REQ_WORDS: Record<string, string> = {
+  new: "received — we have not started yet, we will reply soon with photos and a price",
+  sourcing: "we are searching for the product now",
+  quoted: "we found it and have a price for the customer",
+  done: "completed",
+  declined: "we could not source this product",
+};
+
+/** Lets the assistant answer "where is my request RQ-12345?" — but only when the phone number used for the request is also given. */
+async function requestContext(text: string, req: Request): Promise<string> {
+  const num = text.toUpperCase().match(/RQ\s*-?\s*(\d{4,8})/)?.[1];
+  if (!num) return "";
+  const rq = `RQ-${num}`;
+  const phoneCandidates = [...text.replace(/RQ\s*-?\s*\d{4,8}/gi, " ").matchAll(/\+?\d[\d\s().-]{7,}\d/g)].map((m) => digits(m[0])).filter((d) => d.length >= 9);
+  if (!phoneCandidates.length) {
+    return `\nPRODUCT REQUEST LOOKUP: the customer asked about request ${rq} but has NOT given the phone number used for it. Ask them to type that phone number so you can check. Do not say whether the request exists and reveal nothing about it.\n`;
+  }
+  if (tooMany(req, 20)) return `\nPRODUCT REQUEST LOOKUP: too many lookups; ask the customer to try again in a few minutes or use the Track order page.\n`;
+  const { data: r } = await db.from("product_requests").select("request_number,item,status,quote_price,admin_note,phone,created_at").eq("request_number", rq).maybeSingle();
+  if (!r || !phoneCandidates.some((p) => sameDigits(digits(r.phone), p))) {
+    return `\nPRODUCT REQUEST LOOKUP: no request ${rq} matches that phone number. Say you could not find it, ask them to check the request number and the phone they used, or suggest the Track order page or WhatsApp. Reveal nothing else.\n`;
+  }
+  return `\nPRODUCT REQUEST LOOKUP (verified, safe to share): request ${r.request_number} for "${r.item}", sent ${String(r.created_at).slice(0, 10)}. Status: ${REQ_WORDS[r.status] ?? r.status}.${r.quote_price ? ` Our price: ${rwf(r.quote_price)}.` : ""}${r.admin_note ? ` Note from the shop: ${r.admin_note}.` : ""} Tell the customer this in plain words and mention the Track order page (Track order in the menu) for the full timeline.\n`;
+}
+
+async function assistant(body: any, req: Request) {
   const msgs = (Array.isArray(body?.messages) ? body.messages : []).slice(-10)
     .map((m: any) => ({ role: m?.role === "assistant" ? "model" : "user", text: clean(m?.text, 800) }))
     .filter((m: any) => m.text);
@@ -198,10 +223,12 @@ async function assistant(body: any) {
   const s = await getSettings();
   const catalog = (products ?? []).map((p: any) =>
     `#${p.id} | ${p.name} | ${p.brand ?? "-"} | ${p.categories?.name ?? "-"} | ${effPrice(p)} RWF | ${p.condition} | ${p.stock > 0 ? "in stock" : "sold out"} | ${(p.specs ?? "").replace(/\n/g, "; ").slice(0, 160)}`).join("\n");
+  const requestInfo = await requestContext(msgs.filter((m: any) => m.role === "user").map((m: any) => m.text).join("\n"), req);
   const system = `You are the friendly shopping assistant of Loyal Tech, a computer shop in Kigali, Rwanda (WhatsApp ${s.phone}).
 Help customers choose laptops, desktops, monitors, accessories, storage, networking and repairs. Answer in the customer's language (English, French or Kinyarwanda), briefly (max 120 words), with prices in RWF.
 Only recommend products from this catalogue, by id. Never invent products, prices or stock. If nothing fits, say so and suggest sending a request with a photo on the Request page or asking on WhatsApp. For repairs, suggest the Repairs page or WhatsApp.
 Reply as JSON: {"reply": string, "product_ids": number[] (0 to 4 ids from the catalogue)}.
+${requestInfo}
 CATALOGUE (id | name | brand | category | price | condition | stock | specs):
 ${catalog}`;
   const history = msgs.slice(0, -1).map((m: any) => ({ role: m.role, parts: [{ text: m.text }] }));
@@ -241,7 +268,7 @@ async function productRequest(body: any, userId: string | null, req: Request) {
     const { data } = await db.storage.from("request-photos").createSignedUrl(p, 60 * 60 * 24 * 7);
     if (data?.signedUrl) links.push(data.signedUrl);
   }
-  await sendEmail([{ email: s.email, name: "Loyal Tech" }], `New request ${saved.request_number}: ${r.item}`,
+  await sendEmail(await shopRecipients(s), `New request ${saved.request_number}: ${r.item}`,
     wrap(`Product request ${saved.request_number}`, `
       <p><b>${esc(r.name)}</b> · ${esc(r.phone)}${r.email ? " · " + esc(r.email) : ""}</p>
       <p style="font-size:16px"><b>${esc(r.item)}</b></p>
@@ -261,6 +288,14 @@ async function productRequest(body: any, userId: string | null, req: Request) {
         <p>Questions? WhatsApp us at <a href="https://wa.me/${esc(s.whatsapp)}">${esc(s.phone)}</a>.</p>`), s.email);
   }
   return json({ ok: true, request_number: saved.request_number });
+}
+
+// Who gets the shop's notification emails: the shop address plus every staff account (deduplicated).
+// Several inboxes on purpose: if the sender address is one of them, Gmail may hide the message from that inbox.
+async function shopRecipients(s: { email?: string }) {
+  const { data } = await db.from("admins").select("email");
+  const all = [s.email, ...(data ?? []).map((a: { email: string }) => a.email)].filter(Boolean).map((e) => String(e).toLowerCase());
+  return [...new Set(all)].map((email) => ({ email, name: "Loyal Tech" }));
 }
 
 async function getSettings() {
@@ -382,7 +417,7 @@ async function placeOrder(body: any, userId: string | null, req: Request) {
     <tr><td style="padding-top:10px;border-top:1px solid #e2e8f0;font-weight:700">Total</td>
     <td style="padding-top:10px;border-top:1px solid #e2e8f0;text-align:right;font-weight:700">${rwf(total)}</td></tr></table>`;
 
-  await sendEmail([{ email: s.email, name: "Loyal Tech" }], `New order ${order.order_number} — ${rwf(total)}`,
+  await sendEmail(await shopRecipients(s), `New order ${order.order_number} — ${rwf(total)}`,
     wrap(`New order ${order.order_number}`, `
       <p><b>${esc(customer.customer_name)}</b> · ${esc(customer.phone)}${customer.email ? " · " + esc(customer.email) : ""}</p>
       <p>${customer.fulfilment === "delivery" ? "Delivery to: " + esc(customer.address) : "Pickup at the shop"}</p>
@@ -582,9 +617,10 @@ async function requestStatus(body: any, req: Request) {
 async function emailTest(req: Request) {
   if (!(await isAdmin(req))) return json({ error: "Only shop admins can do this." }, 403);
   const s = await getSettings();
-  const out: any = await sendEmail([{ email: s.email, name: "Loyal Tech" }], "Loyal Tech test email",
-    wrap("Email test", `<p>If you can read this, order and request emails are working. 🎉</p><p>Sent to the shop email set in Settings: <b>${esc(s.email)}</b></p>`));
-  return json({ ok: Boolean(out.ok), to: s.email, reason: out.reason ?? "" });
+  const to = await shopRecipients(s);
+  const out: any = await sendEmail(to, "Loyal Tech test email",
+    wrap("Email test", `<p>If you can read this, order and request emails are working. 🎉</p><p>Sent to: <b>${esc(to.map((t) => t.email).join(", "))}</b></p>`));
+  return json({ ok: Boolean(out.ok), to: to.map((t) => t.email).join(", "), reason: out.reason ?? "" });
 }
 
 async function contact(body: any) {
@@ -603,7 +639,7 @@ async function contact(body: any) {
   const { error } = await db.from("contact_messages").insert(msg);
   if (error) return json({ error: "Could not send your message." }, 500);
   const s = await getSettings();
-  await sendEmail([{ email: s.email, name: "Loyal Tech" }], `New message: ${msg.subject ?? "Website enquiry"}`,
+  await sendEmail(await shopRecipients(s), `New message: ${msg.subject ?? "Website enquiry"}`,
     wrap("New website message", `
       <p><b>${esc(msg.name)}</b>${msg.phone ? " · " + esc(msg.phone) : ""}${msg.email ? " · " + esc(msg.email) : ""}</p>
       ${msg.subject ? `<p><b>${esc(msg.subject)}</b></p>` : ""}
@@ -627,7 +663,7 @@ Deno.serve(async (req) => {
     if (body?.action === "contact") return await contact(body);
     if (body?.action === "request") return await productRequest(body, await userIdFrom(req), req);
     if (body?.action === "identify") return await identify(body);
-    if (body?.action === "assistant") return await assistant(body);
+    if (body?.action === "assistant") return await assistant(body, req);
     if (body?.action === "describe_product") return await describeProduct(body, req);
     if (body?.action === "cloudinary_sign") return await cloudinarySign(req);
     return json({ error: "Unknown action" }, 400);
