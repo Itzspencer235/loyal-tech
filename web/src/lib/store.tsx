@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { useT } from './i18n'
+import { pricing } from './pricing'
 import { supabase, type Category, type Product, type Profile, type Settings } from './supabase'
 
 export type CartItem = { id: number; name: string; slug: string; price: number; image: string | null; qty: number; stock: number }
@@ -14,6 +15,10 @@ const DEFAULT_SETTINGS: Settings = {
   hours: 'Mon – Sat: 8:00 – 20:00 · Sun: 10:00 – 18:00',
   instagram: 'loyal_technology___',
   announcement: '',
+  enable_filters: true,
+  enable_compare: true,
+  default_warranty: '3 months shop warranty',
+  low_stock_threshold: 2,
 }
 
 type Store = {
@@ -31,6 +36,12 @@ type Store = {
   clearCart: () => void
   toggleWish: (p: Product) => void
   inWishlist: (id: number) => boolean
+  compare: Product[]
+  toggleCompare: (p: Product) => void
+  inCompare: (id: number) => boolean
+  clearCompare: () => void
+  promoCode: string
+  setPromoCode: (c: string) => void
   cartCount: number
   cartTotal: number
   toast: string | null
@@ -57,6 +68,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [categories, setCategories] = useState<Category[]>([])
   const [cart, setCart] = useState<CartItem[]>(() => load('lt_cart', []))
   const [wishlist, setWishlist] = useState<WishItem[]>(() => load('lt_wish', []))
+  const [compare, setCompare] = useState<Product[]>(() => load('lt_compare', []))
+  const [promoCode, setPromoCode] = useState<string>(() => load('lt_promo', ''))
   const [toast, setToast] = useState<string | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -78,11 +91,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [refreshProfile])
 
   useEffect(() => {
-    supabase.from('settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => data && setSettings(data as Settings))
+    supabase.from('settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => data && setSettings({ ...DEFAULT_SETTINGS, ...(data as Settings) }))
     supabase.from('categories').select('*').order('sort').then(({ data }) => data && setCategories(data as Category[]))
   }, [])
   useEffect(() => { save('lt_cart', cart) }, [cart])
   useEffect(() => { save('lt_wish', wishlist) }, [wishlist])
+  useEffect(() => { save('lt_compare', compare) }, [compare])
+  useEffect(() => { save('lt_promo', promoCode) }, [promoCode])
 
   const notify = useCallback((msg: string) => {
     setToast(msg)
@@ -94,7 +109,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCart((c) => {
       const found = c.find((i) => i.id === p.id)
       if (found) return c.map((i) => (i.id === p.id ? { ...i, qty: Math.min(i.qty + qty, p.stock) } : i))
-      return [...c, { id: p.id, name: p.name, slug: p.slug, price: p.price, image: p.images[0] ?? null, qty: Math.min(qty, p.stock), stock: p.stock }]
+      return [...c, { id: p.id, name: p.name, slug: p.slug, price: pricing(p).price, image: p.images[0] ?? null, qty: Math.min(qty, p.stock), stock: p.stock }]
     })
     notify(tr('{name} added to cart', { name: p.name }))
   }, [notify, tr])
@@ -114,15 +129,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearCart: () => setCart([]),
     toggleWish: (p) => {
       const exists = wishlist.some((w) => w.id === p.id)
-      setWishlist((w) => (exists ? w.filter((x) => x.id !== p.id) : [...w, { id: p.id, name: p.name, slug: p.slug, price: p.price, image: p.images[0] ?? null }]))
+      setWishlist((w) => (exists ? w.filter((x) => x.id !== p.id) : [...w, { id: p.id, name: p.name, slug: p.slug, price: pricing(p).price, image: p.images[0] ?? null }]))
       notify(exists ? tr('Removed from wishlist') : tr('Saved to wishlist'))
     },
     inWishlist: (id) => wishlist.some((w) => w.id === id),
+    compare,
+    toggleCompare: (p) => {
+      if (compare.some((c) => c.id === p.id)) { setCompare((c) => c.filter((x) => x.id !== p.id)); return }
+      if (compare.length >= 3) { notify(tr('You can compare up to 3 products')); return }
+      setCompare((c) => [...c, p])
+    },
+    inCompare: (id) => compare.some((c) => c.id === id),
+    clearCompare: () => setCompare([]),
+    promoCode,
+    setPromoCode,
     cartCount: cart.reduce((s, i) => s + i.qty, 0),
     cartTotal: cart.reduce((s, i) => s + i.qty * i.price, 0),
     toast,
     notify,
-  }), [session, profile, isAdmin, refreshProfile, settings, categories, cart, wishlist, addToCart, toast, notify, tr])
+  }), [session, profile, isAdmin, refreshProfile, settings, categories, cart, wishlist, compare, promoCode, addToCart, toast, notify, tr])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

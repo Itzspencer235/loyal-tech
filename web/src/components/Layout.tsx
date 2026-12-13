@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { LANGS, useI18n, useT } from '../lib/i18n'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { CheckCircle2, Clock, Heart, LayoutDashboard, Mail, User, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
+import { CheckCircle2, Clock, Heart, LayoutDashboard, Mail, PackageSearch, User, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { waLink } from '../lib/format'
 import { Instagram, Logo } from './ui'
 import { useScrollY } from './Motion'
 import Assistant from './Assistant'
+import CompareBar from './CompareBar'
 import { ADMIN } from '../lib/adminPath'
 
 const NAV = [
@@ -104,7 +105,8 @@ function Header() {
                 {tr(n.label)}
               </NavLink>
             ))}
-            <a href={`tel:${settings.phone.replace(/\s/g, '')}`} className="ml-auto hidden items-center gap-2 whitespace-nowrap text-sm font-semibold text-navy-900 xl:flex">
+            <NavLink to="/track" className={({ isActive }) => `ml-auto flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold transition xl:ml-auto ${isActive ? 'bg-navy-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`}><PackageSearch className="h-4 w-4 text-brand-600" /> {tr('Track order')}</NavLink>
+            <a href={`tel:${settings.phone.replace(/\s/g, '')}`} className="ml-3 hidden items-center gap-2 whitespace-nowrap text-sm font-semibold text-navy-900 xl:flex">
               <Phone className="h-4 w-4 text-brand-600" /> {settings.phone}
             </a>
           </div>
@@ -122,6 +124,7 @@ function Header() {
             {NAV.map((n) => (
               <NavLink key={n.to} to={n.to} className="block rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50">{tr(n.label)}</NavLink>
             ))}
+            <NavLink to="/track" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50"><PackageSearch className="h-4 w-4" /> {tr('Track order')}</NavLink>
             <NavLink to="/account" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50"><User className="h-4 w-4" /> {session ? tr('My account') : tr('Sign in')}</NavLink>
             {isAdmin && <NavLink to={ADMIN} className="flex items-center gap-2 rounded-xl bg-navy-900 px-4 py-3 font-semibold text-white"><LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}</NavLink>}
             <a href={waLink(settings.whatsapp, 'Hello Loyal Tech!')} target="_blank" rel="noreferrer" className="btn-whatsapp mt-2 w-full">
@@ -164,6 +167,7 @@ function Footer() {
             <li><Link to="/services" className="hover:text-white">{tr('Repairs & services')}</Link></li>
             <li><Link to="/services#exchange" className="hover:text-white">{tr('Laptop exchange programme')}</Link></li>
             <li><Link to="/request" className="hover:text-white">{tr('Request a product')}</Link></li>
+            <li><Link to="/track" className="hover:text-white">{tr('Track my order')}</Link></li>
             <li><Link to="/account" className="hover:text-white">{tr('My account')}</Link></li>
             <li><Link to="/faq" className="hover:text-white">{tr('FAQ')}</Link></li>
             <li><Link to="/contact" className="hover:text-white">{tr('Contact')}</Link></li>
@@ -201,6 +205,7 @@ export default function Layout() {
       <main className="flex-1"><Outlet /></main>
       <Footer />
       <Assistant />
+      <CompareBar />
       <a
         href={waLink(settings.whatsapp, 'Hello Loyal Tech, I would like some help.')}
         target="_blank" rel="noreferrer" aria-label={tr('Chat on WhatsApp')}

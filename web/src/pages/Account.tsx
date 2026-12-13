@@ -117,7 +117,7 @@ function ProfileForm({ onSaved }: { onSaved?: () => void }) {
 }
 
 const STATUS: Record<string, string> = {
-  new: 'bg-blue-50 text-blue-700', confirmed: 'bg-amber-50 text-amber-700', completed: 'bg-green-50 text-green-700', cancelled: 'bg-slate-100 text-slate-500',
+  new: 'bg-blue-50 text-blue-700', ready: 'bg-violet-50 text-violet-700', confirmed: 'bg-amber-50 text-amber-700', completed: 'bg-green-50 text-green-700', cancelled: 'bg-slate-100 text-slate-500',
   sourcing: 'bg-amber-50 text-amber-700', quoted: 'bg-violet-50 text-violet-700', done: 'bg-green-50 text-green-700', declined: 'bg-slate-100 text-slate-500',
 }
 
@@ -174,7 +174,7 @@ export default function AccountPage() {
                     {orders.map((o) => (
                       <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-4">
                         <div><p className="font-semibold">{o.order_number} <span className="text-sm font-normal text-slate-400">· {timeAgo(o.created_at)}</span></p><p className="text-sm text-slate-500">{o.order_items?.map((i) => `${i.name} × ${i.qty}`).join(', ')}</p></div>
-                        <div className="flex items-center gap-3"><b>{rwf(o.total)}</b><span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${STATUS[o.status]}`}>{o.status}</span></div>
+                        <div className="flex items-center gap-3"><b>{rwf(o.total)}</b><span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${STATUS[o.status]}`}>{tr(o.status)}</span><Link to={`/track?order=${encodeURIComponent(o.order_number)}`} state={{ phone: o.phone }} className="text-sm font-semibold text-brand-700 underline">{tr('Track')}</Link></div>
                       </div>
                     ))}
                   </div>

@@ -11,7 +11,7 @@ const categories = [
 ].map(([name, slug], i) => ({ id: i + 1, name, slug, icon: null, sort: i + 1 }))
 
 const P = (id: number, name: string, slug: string, category_id: number, brand: string | null, description: string, specs: string, price: number, old_price: number | null, condition: string, stock: number, featured: boolean) =>
-  ({ id, name, slug, category_id, brand, description, specs, price, old_price, condition, stock, featured, active: true, images: [] as string[], created_at: ago(id), updated_at: ago(id) })
+  ({ id, name, slug, category_id, brand, description, specs, price, old_price, condition, stock, featured, active: true, images: [] as string[], warranty: null as string | null, sale_ends_at: null as string | null, created_at: ago(id), updated_at: ago(id) })
 
 const products = [
   P(1, 'Lenovo ThinkPad T14', 'lenovo-thinkpad-t14', 1, 'Lenovo', 'Business laptop built for reliability, with an excellent keyboard and long battery life.', 'Processor: Intel Core i5 11th Gen\nRAM: 16 GB\nStorage: 512 GB SSD\nDisplay: 14" Full HD\nOS: Windows 11 Pro', 650000, 720000, 'refurbished', 4, true),
@@ -25,10 +25,13 @@ const products = [
   P(9, 'Laptop Charger (Universal)', 'laptop-charger-universal', 6, null, 'Replacement chargers for HP, Lenovo, Dell and more — ask for your model.', 'Multiple tips available', 20000, null, 'new', 15, false),
   P(10, 'Dell 24" Monitor', 'dell-24-monitor', 2, 'Dell', 'Full HD 24-inch monitor for work and entertainment.', 'Display: 24" Full HD IPS\nPorts: HDMI + VGA', 150000, null, 'used', 1, false),
 ]
+// One product on a flash sale so the countdown can be seen in the demo.
+products[3].price = 45000; products[3].old_price = 55000; products[3].sale_ends_at = new Date(now + 26 * 3600_000).toISOString()
+products[0].warranty = '6 months shop warranty'
 
 const orders: any[] = [
-  { id: 'o2', user_id: 'demo-user', order_number: 'LT-1002', customer_name: 'Sample customer A', phone: '0788 000 001', email: null, fulfilment: 'delivery', address: 'Kicukiro, near the market', notes: null, total: 710000, status: 'new', created_at: ago(2) },
-  { id: 'o1', order_number: 'LT-1001', customer_name: 'Sample customer B', phone: '0788 000 002', email: null, fulfilment: 'pickup', address: null, notes: 'Will come on Saturday', total: 45000, status: 'completed', created_at: ago(30) },
+  { id: 'o2', user_id: 'demo-user', order_number: 'LT-1002', customer_name: 'Sample customer A', phone: '0788 000 001', email: null, fulfilment: 'delivery', address: 'Kicukiro, near the market', notes: null, total: 710000, subtotal: 710000, discount: 0, promo_code: null, status: 'new', created_at: ago(2) },
+  { id: 'o1', order_number: 'LT-1001', customer_name: 'Sample customer B', phone: '0788 000 002', email: null, fulfilment: 'pickup', address: null, notes: 'Will come on Saturday', total: 45000, subtotal: 45000, discount: 0, promo_code: null, status: 'completed', created_at: ago(30) },
 ]
 const order_items: any[] = [
   { id: 1, order_id: 'o2', product_id: 1, name: 'Lenovo ThinkPad T14', price: 650000, qty: 1 },
@@ -49,9 +52,12 @@ const product_requests: any[] = [
 const settings = [{
   id: 1, whatsapp: '250783566715', phone: '0783 566 715', email: 'kwizerayvesmelody@gmail.com', address: 'Behind BK Headquarters, Kigali, Rwanda',
   hours: 'Mon – Sat: 8:00 – 20:00 · Sun: 10:00 – 18:00', instagram: 'loyal_technology___', announcement: 'Demo preview with sample products · Delivery available across Kigali',
+  enable_filters: true, enable_compare: true, default_warranty: '3 months shop warranty', low_stock_threshold: 2,
 }]
+const promo_codes: any[] = [{ id: 1, code: 'WELCOME10', kind: 'percent', value: 10, min_total: 0, max_uses: null, used_count: 0, expires_at: null, active: true, created_at: ago(10) }]
+const order_events: any[] = []
 
-const tables: Record<string, any[]> = { categories, products, orders, order_items, reviews, contact_messages, settings, profiles, product_requests }
+const tables: Record<string, any[]> = { categories, products, orders, order_items, reviews, contact_messages, settings, profiles, product_requests, promo_codes, order_events }
 let seq = 100
 
 function withRelations(table: string, row: any) {
@@ -91,6 +97,9 @@ class Query implements PromiseLike<any> {
   delete() { this.mode = 'delete'; return this }
   eq(k: string, v: any) { this.filters.push((r) => r[k] === v); return this }
   neq(k: string, v: any) { this.filters.push((r) => r[k] !== v); return this }
+  gte(k: string, v: any) { this.filters.push((r) => r[k] >= v); return this }
+  gt(k: string, v: any) { this.filters.push((r) => r[k] > v); return this }
+  lt(k: string, v: any) { this.filters.push((r) => r[k] < v); return this }
   lte(k: string, v: any) { this.filters.push((r) => r[k] <= v); return this }
   in(k: string, v: any[]) { this.filters.push((r) => v.includes(r[k])); return this }
   like(k: string, v: string) { const re = new RegExp('^' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$'); this.filters.push((r) => re.test(r[k])); return this }
@@ -182,14 +191,34 @@ export const demoClient: any = {
           : 'Nothing in stock matches that yet — send us a request with a photo and your budget and we will find it. (Demo answer — the live site uses Gemini.)'
         return { data: { reply, product_ids: fits.map((p) => p.id) }, error: null }
       }
+      const fail = (m: string) => ({ data: null, error: { context: { json: async () => ({ error: m }) } } })
+      const eff = (p: any) => (p.sale_ends_at && new Date(p.sale_ends_at).getTime() <= Date.now() && p.old_price ? p.old_price : p.price)
+      const promoFor = (code: string, items: any[]) => {
+        const c = promo_codes.find((x) => x.code === String(code || '').trim().toUpperCase())
+        const sub = items.reduce((t: number, i: any) => t + eff(products.find((x) => x.id === i.product_id)!) * i.qty, 0)
+        if (!c || !c.active) return { error: 'This code is not valid.' }
+        if (sub < c.min_total) return { error: `This code needs an order of at least ${c.min_total.toLocaleString('en-US')} RWF.` }
+        return { code: c.code, discount: Math.min(sub, c.kind === 'percent' ? Math.round((sub * c.value) / 100) : c.value), subtotal: sub }
+      }
+      if (body.action === 'check_promo') { const r: any = promoFor(body.code, body.items ?? []); return r.error ? fail(r.error) : { data: r, error: null } }
+      if (body.action === 'track_order') {
+        const o = orders.find((x) => x.order_number === String(body.order_number).toUpperCase())
+        const d = (v: string) => v.replace(/\D/g, '').slice(-9)
+        if (!o || d(o.phone) !== d(String(body.phone))) return fail('We could not find an order with that number and phone.')
+        return { data: { order: { ...o, order_items: order_items.filter((i) => i.order_id === o.id) }, events: [{ status: 'new', note: null, created_at: o.created_at }], shop: { phone: settings[0].phone, whatsapp: settings[0].whatsapp, email: settings[0].email, address: settings[0].address } }, error: null }
+      }
+      if (body.action === 'order_status') { const o = orders.find((x) => x.id === body.order_id); if (o) o.status = body.status; return { data: { ok: true, emailed: false }, error: null } }
       if (body.action === 'contact') { contact_messages.unshift({ id: ++seq, ...body, handled: false, created_at: new Date().toISOString() }); return { data: { ok: true }, error: null } }
-      const lines = body.items.map((i: any) => { const p = products.find((x) => x.id === i.product_id)!; return { product_id: p.id, name: p.name, price: p.price, qty: i.qty } })
-      const total = lines.reduce((s: number, l: any) => s + l.price * l.qty, 0)
+      const lines = body.items.map((i: any) => { const p = products.find((x) => x.id === i.product_id)!; return { product_id: p.id, name: p.name, price: eff(p), qty: i.qty } })
+      const subtotal = lines.reduce((s: number, l: any) => s + l.price * l.qty, 0)
+      const pr: any = body.promo_code ? promoFor(body.promo_code, body.items) : null
+      const discount = pr && !pr.error ? pr.discount : 0
+      const total = subtotal - discount
       const id = 'o' + ++seq
       const order_number = `LT-${1000 + orders.length + 1}`
-      orders.unshift({ id, user_id: 'demo-user', order_number, customer_name: body.customer.name, phone: body.customer.phone, email: body.customer.email || null, fulfilment: body.customer.fulfilment, address: body.customer.address || null, notes: body.customer.notes || null, total, status: 'new', created_at: new Date().toISOString() })
+      orders.unshift({ id, user_id: 'demo-user', order_number, customer_name: body.customer.name, phone: body.customer.phone, email: body.customer.email || null, fulfilment: body.customer.fulfilment, address: body.customer.address || null, notes: body.customer.notes || null, total, subtotal, discount, promo_code: discount ? pr.code : null, status: 'new', created_at: new Date().toISOString() })
       lines.forEach((l: any) => order_items.push({ id: ++seq, order_id: id, ...l }))
-      return { data: { order_number, total, items: lines }, error: null }
+      return { data: { order_number, total, subtotal, discount, promo_code: discount ? pr.code : null, items: lines }, error: null }
     },
   },
 }

@@ -1,0 +1,13 @@
+// Loyal Tech dashboard service worker: makes the dashboard installable and shows order alerts.
+// It does not cache anything, so the dashboard is always up to date.
+self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
+self.addEventListener('fetch', () => {})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const url = (e.notification.data && e.notification.data.url) || '/loyaltech250/admin'
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if ('focus' in c) { c.navigate && c.navigate(url); return c.focus() } }
+    return self.clients.openWindow(url)
+  }))
+})

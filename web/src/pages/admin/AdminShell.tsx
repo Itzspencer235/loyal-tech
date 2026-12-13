@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
-import { ExternalLink, Inbox, PackageSearch, LayoutDashboard, LogOut, Menu, Package, Settings, ShieldAlert, ShoppingBag, Star, X } from 'lucide-react'
+import { ExternalLink, BarChart3, Inbox, PackageSearch, Tag, LayoutDashboard, LogOut, Menu, Package, Settings, ShieldAlert, ShoppingBag, Star, X } from 'lucide-react'
 import { IS_DEMO, supabase } from '../../lib/supabase'
 import { Logo } from '../../components/ui'
 import { ADMIN } from '../../lib/adminPath'
+import { AlertToasts, EnableAlerts, useAdminAlerts, useAdminApp } from './AdminAlerts'
 
 function Login() {
   const [email, setEmail] = useState('')
@@ -51,6 +52,8 @@ const NAV = [
   { to: ADMIN, end: true, icon: LayoutDashboard, label: 'Dashboard' },
   { to: `${ADMIN}/products`, icon: Package, label: 'Products' },
   { to: `${ADMIN}/orders`, icon: ShoppingBag, label: 'Orders' },
+  { to: `${ADMIN}/reports`, icon: BarChart3, label: 'Reports' },
+  { to: `${ADMIN}/promos`, icon: Tag, label: 'Promo codes' },
   { to: `${ADMIN}/requests`, icon: PackageSearch, label: 'Requests' },
   { to: `${ADMIN}/reviews`, icon: Star, label: 'Reviews' },
   { to: `${ADMIN}/messages`, icon: Inbox, label: 'Messages' },
@@ -61,6 +64,9 @@ export default function AdminShell() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [admin, setAdmin] = useState<boolean | null>(null)
   const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
+  useAdminApp()
+  const al = useAdminAlerts()
 
   useEffect(() => {
     document.title = 'Dashboard | Loyal Tech'
@@ -97,6 +103,7 @@ export default function AdminShell() {
         ))}
       </nav>
       <div className="mt-auto space-y-1 border-t border-white/10 pt-5">
+        <EnableAlerts perm={al.perm} enable={al.enable} />
         <Link to="/" target={IS_DEMO ? undefined : '_blank'} className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold hover:bg-white/5 hover:text-white"><ExternalLink className="h-5 w-5" /> View website</Link>
         <button onClick={() => supabase.auth.signOut()} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold hover:bg-white/5 hover:text-white"><LogOut className="h-5 w-5" /> Sign out</button>
         <p className="truncate px-4 pt-2 text-xs text-slate-500">{session.user.email}</p>
@@ -117,6 +124,7 @@ export default function AdminShell() {
         </div>
       )}
       <main className="min-w-0 p-4 sm:p-8"><Outlet /></main>
+      <AlertToasts alerts={al.alerts} dismiss={al.dismiss} go={(u) => navigate(u)} />
     </div>
   )
 }

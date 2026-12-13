@@ -99,3 +99,18 @@ Phone-number login by SMS is possible later with an SMS provider (Twilio, etc.),
 ## Languages
 
 The customer site is available in **Kinyarwanda, English and French** (switcher in the header; the choice is remembered per device, and the browser language is used on a first visit). Translations live in `web/src/lib/i18n-rw.ts` and `web/src/lib/i18n-fr.ts`, keyed by the English text, so fixing a word means editing one line. Product names and descriptions are shown as Yves writes them. The admin dashboard stays in English.
+
+## Shop features (v3)
+
+- **Spec filters** (RAM, storage, processor, screen, price) and **compare 2–3 products** — both can be switched off in *Dashboard → Settings → Website features*.
+- **Flash sales:** in the product editor put the sale price in *Price*, the normal price in *Old price*, and set *Flash sale ends*. A countdown shows on the site and the normal price returns automatically.
+- **Promo codes** (*Dashboard → Promo codes*): percent or fixed, minimum order, max uses, last day. Checked on the server only.
+- **Order tracking** (`/track`): customer enters order number + phone. Changing an order's status in the dashboard emails the customer (if they gave an email) and logs a history.
+- **PDF invoice** with the logo — for customers (tracking / success page) and for staff (order card).
+- **Warranty** on every product (default in Settings, override per product).
+- **Share product** (Products → share icon): photos + details to WhatsApp/Instagram from a phone; on a computer it opens WhatsApp with text and link.
+- **Reports** (*Dashboard → Reports*): date range, totals, best sellers, Excel download (Orders, Items, By product, Stock). Low-stock limit is in Settings.
+- **Dashboard as an app:** open the dashboard address on a phone → *Add to Home Screen*. Tap *Enable order alerts* for sound + notifications while the app is open. (Alerts while the app is fully closed would need a push server and are not included; order emails/WhatsApp still arrive.)
+- **Link previews & Google:** `web/netlify/edge-functions` adds photo/name/price previews and product data for Google, plus `/sitemap.xml` and `/robots.txt`. Submit `https://YOUR-SITE/sitemap.xml` in Google Search Console.
+
+Run `supabase/migrations/003_features.sql` (already part of `supabase/setup.sql`) and redeploy the `storefront` function. Optional function secret: `SITE_URL` (used in tracking links in emails).

@@ -6,6 +6,8 @@ import { supabase, PRODUCT_SELECT, type Product } from '../lib/supabase'
 import { useStore } from '../lib/store'
 import { useRatings, useTitle } from '../lib/hooks'
 import { conditionLabel } from '../lib/format'
+import { pricing } from '../lib/pricing'
+import { facets, sortBySize, type Facets } from '../lib/specs'
 import { Empty, PageHeader, ProductCard, ProductSkeleton } from '../components/ui'
 
 const SORTS = { newest: 'Newest first', 'price-asc': 'Price: low to high', 'price-desc': 'Price: high to low', name: 'Name A–Z' } as const
@@ -13,7 +15,7 @@ const SORTS = { newest: 'Newest first', 'price-asc': 'Price: low to high', 'pric
 export default function Shop() {
   const tr = useT()
   const [params, setParams] = useSearchParams()
-  const { categories } = useStore()
+  const { categories, settings } = useStore()
   const ratings = useRatings()
   const [products, setProducts] = useState<Product[] | null>(null)
   const [showFilters, setShowFilters] = useState(false)
@@ -24,6 +26,13 @@ export default function Shop() {
   const condition = params.get('condition') ?? ''
   const sort = (params.get('sort') ?? 'newest') as keyof typeof SORTS
   const inStock = params.get('stock') === '1'
+  const ram = params.get('ram') ?? ''
+  const storage = params.get('storage') ?? ''
+  const cpu = params.get('cpu') ?? ''
+  const screen = params.get('screen') ?? ''
+  const minPrice = Number(params.get('min') ?? '') || 0
+  const maxPrice = Number(params.get('max') ?? '') || 0
+  const useSpecFilters = settings.enable_filters
 
   const catName = categories.find((c) => c.slug === category)?.name
   useTitle(catName ?? 'Shop')
@@ -41,10 +50,28 @@ export default function Shop() {
 
   const brands = useMemo(() => [...new Set((products ?? []).map((p) => p.brand).filter(Boolean) as string[])].sort(), [products])
 
+  const fx = useMemo(() => new Map((products ?? []).map((p) => [p.id, facets(p)])), [products])
+  // Only offer values that exist in the current category (so a filter never leads to an empty page).
+  const options = useMemo(() => {
+    const pool = (products ?? []).filter((p) => !category || p.categories?.slug === category)
+    const pick = (k: keyof Facets) => [...new Set(pool.map((p) => fx.get(p.id)?.[k]).filter(Boolean) as string[])]
+    const prices = pool.map((p) => pricing(p).price)
+    return {
+      ram: pick('ram').sort(sortBySize), storage: pick('storage').sort(sortBySize), cpu: pick('processor').sort(),
+      screen: pick('screen').sort((a, b) => parseFloat(a) - parseFloat(b)),
+      lo: prices.length ? Math.min(...prices) : 0, hi: prices.length ? Math.max(...prices) : 0,
+    }
+  }, [products, fx, category])
+
   const list = useMemo(() => {
     if (!products) return null
     const needle = q.toLowerCase()
     const out = products.filter((p) =>
+      (!useSpecFilters || (
+        (!ram || fx.get(p.id)?.ram === ram) && (!storage || fx.get(p.id)?.storage === storage) &&
+        (!cpu || fx.get(p.id)?.processor === cpu) && (!screen || fx.get(p.id)?.screen === screen) &&
+        (!minPrice || pricing(p).price >= minPrice) && (!maxPrice || pricing(p).price <= maxPrice)
+      )) &&
       (!category || p.categories?.slug === category) &&
       (!brand || p.brand === brand) &&
       (!condition || p.condition === condition) &&
@@ -52,13 +79,15 @@ export default function Shop() {
       (!needle || `${p.name} ${p.brand ?? ''} ${p.description ?? ''} ${p.specs ?? ''} ${p.categories?.name ?? ''}`.toLowerCase().includes(needle)),
     )
     const sorted = [...out]
-    if (sort === 'price-asc') sorted.sort((a, b) => a.price - b.price)
-    if (sort === 'price-desc') sorted.sort((a, b) => b.price - a.price)
+    if (sort === 'price-asc') sorted.sort((a, b) => pricing(a).price - pricing(b).price)
+    if (sort === 'price-desc') sorted.sort((a, b) => pricing(b).price - pricing(a).price)
     if (sort === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name))
     return sorted
-  }, [products, q, category, brand, condition, sort, inStock])
+  }, [products, q, category, brand, condition, sort, inStock, useSpecFilters, fx, ram, storage, cpu, screen, minPrice, maxPrice])
 
-  const active = [q && `“${q}”`, catName, brand, condition && tr(conditionLabel[condition as keyof typeof conditionLabel]), inStock && tr('In stock')].filter(Boolean)
+  const active = [q && `“${q}”`, catName, brand, condition && tr(conditionLabel[condition as keyof typeof conditionLabel]), inStock && tr('In stock'),
+    useSpecFilters && ram && `${ram} RAM`, useSpecFilters && storage && `${storage} ${tr('storage')}`, useSpecFilters && cpu, useSpecFilters && screen && `${screen} ${tr('screen')}`,
+    useSpecFilters && (minPrice || maxPrice) && `${minPrice ? minPrice.toLocaleString('en-US') : '0'} – ${maxPrice ? maxPrice.toLocaleString('en-US') : '∞'} RWF`].filter(Boolean)
 
   const Filters = (
     <div className="space-y-7">
@@ -90,6 +119,30 @@ export default function Shop() {
           ))}
         </div>
       </div>
+      {useSpecFilters && (
+        <>
+          <div>
+            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">{tr('Price (RWF)')}</h3>
+            <div className="flex items-center gap-2">
+              <input type="number" inputMode="numeric" min={0} step={10000} placeholder={options.lo ? String(options.lo) : tr('Min')} value={minPrice || ''} onChange={(e) => set('min', e.target.value)} className="input !px-3 !py-2.5 text-sm" aria-label={tr('Min')} />
+              <span className="text-slate-400">–</span>
+              <input type="number" inputMode="numeric" min={0} step={10000} placeholder={options.hi ? String(options.hi) : tr('Max')} value={maxPrice || ''} onChange={(e) => set('max', e.target.value)} className="input !px-3 !py-2.5 text-sm" aria-label={tr('Max')} />
+            </div>
+          </div>
+          {([['ram', 'RAM', options.ram, ram], ['storage', 'Storage', options.storage, storage], ['cpu', 'Processor', options.cpu, cpu], ['screen', 'Screen size', options.screen, screen]] as const).map(([key, label, opts, val]) =>
+            opts.length > 0 && (
+              <div key={key}>
+                <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">{tr(label)}</h3>
+                <div className="flex flex-wrap gap-2">
+                  {opts.map((o) => (
+                    <button key={o} onClick={() => set(key, val === o ? '' : o)} aria-pressed={val === o} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${val === o ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'}`}>{o}</button>
+                  ))}
+                </div>
+              </div>
+            ),
+          )}
+        </>
+      )}
       <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-slate-700">
         <input type="checkbox" checked={inStock} onChange={(e) => set('stock', e.target.checked ? '1' : '')} className="h-4 w-4 accent-brand-600" /> {tr('In stock only')}
       </label>

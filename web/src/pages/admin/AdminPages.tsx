@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, Check, PackageSearch, Sparkles, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
+  AlertTriangle, Check, FileDown, PackageSearch, Share2, Sparkles, Eye, EyeOff, ImagePlus, Inbox, Loader2, MessageCircle, Package, Pencil, Plus, Search, ShoppingBag, Star, Trash2, TrendingUp, X,
 } from 'lucide-react'
 import { IS_DEMO, callStorefront, supabase, PRODUCT_SELECT, type Order, type Product, type ProductRequest, type Review, type Settings } from '../../lib/supabase'
 import { useStore } from '../../lib/store'
 import { conditionLabel, imgUrl, rwf, slugify, timeAgo, waLink } from '../../lib/format'
 import { ProductImage, Stars } from '../../components/ui'
 import { ADMIN } from '../../lib/adminPath'
+import { downloadInvoice } from '../../lib/invoice'
+import { ShareDialog } from './AdminExtras'
 
 const STATUS_STYLE: Record<Order['status'], string> = {
-  new: 'bg-blue-50 text-blue-700', confirmed: 'bg-amber-50 text-amber-700', completed: 'bg-green-50 text-green-700', cancelled: 'bg-slate-100 text-slate-500',
+  new: 'bg-blue-50 text-blue-700', confirmed: 'bg-amber-50 text-amber-700', ready: 'bg-violet-50 text-violet-700', completed: 'bg-green-50 text-green-700', cancelled: 'bg-slate-100 text-slate-500',
 }
 const toWa = (phone: string) => phone.replace(/\D/g, '').replace(/^0/, '250')
 
@@ -25,17 +27,18 @@ function Title({ title, text, action }: { title: string; text?: string; action?:
 
 /* ---------------- Dashboard ---------------- */
 export function AdminDashboard() {
+  const { settings } = useStore()
   const [d, setD] = useState<{ products: number; low: Product[]; orders: Order[]; pendingReviews: number; messages: number; requests: number } | null>(null)
   useEffect(() => {
     Promise.all([
       supabase.from('products').select('id', { count: 'exact', head: true }),
-      supabase.from('products').select(PRODUCT_SELECT).lte('stock', 2).order('stock'),
+      supabase.from('products').select(PRODUCT_SELECT).lte('stock', settings.low_stock_threshold).order('stock'),
       supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('approved', false),
       supabase.from('contact_messages').select('id', { count: 'exact', head: true }).eq('handled', false),
       supabase.from('product_requests').select('id', { count: 'exact', head: true }).eq('status', 'new'),
     ]).then(([p, low, o, r, m, rq]) => setD({ products: p.count ?? 0, low: (low.data as Product[]) ?? [], orders: (o.data as Order[]) ?? [], pendingReviews: r.count ?? 0, messages: m.count ?? 0, requests: rq.count ?? 0 }))
-  }, [])
+  }, [settings.low_stock_threshold])
   if (!d) return <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
 
   const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0)
@@ -114,8 +117,9 @@ async function uploadProductImage(file: File): Promise<string> {
   if (error) throw new Error(error.message)
   return supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl
 }
+const toLocalInput = (iso?: string | null) => { if (!iso) return ''; const d = new Date(iso); const z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}` }
 type Draft = Omit<Product, 'id' | 'created_at' | 'categories'> & { id?: number }
-const emptyDraft = (): Draft => ({ name: '', slug: '', category_id: null, brand: '', description: '', specs: '', price: 0, old_price: null, condition: 'new', stock: 1, featured: false, active: true, images: [] })
+const emptyDraft = (): Draft => ({ name: '', slug: '', category_id: null, brand: '', description: '', specs: '', price: 0, old_price: null, condition: 'new', stock: 1, featured: false, active: true, images: [], warranty: null, sale_ends_at: null })
 
 function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose: () => void; onSaved: () => void }) {
   const { categories } = useStore()
@@ -174,7 +178,7 @@ function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose:
       const { data } = await supabase.from('products').select('slug').like('slug', `${slug}%`)
       if (data?.some((r) => r.slug === slug)) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`
     }
-    const row = { ...d, slug, brand: d.brand || null, description: d.description || null, specs: d.specs || null, old_price: d.old_price || null }
+    const row = { ...d, slug, brand: d.brand || null, description: d.description || null, specs: d.specs || null, old_price: d.old_price || null, warranty: d.warranty?.trim() || null, sale_ends_at: d.sale_ends_at || null }
     delete (row as Partial<Draft>).id
     const { error } = d.id ? await supabase.from('products').update(row).eq('id', d.id) : await supabase.from('products').insert(row)
     setBusy(false)
@@ -241,6 +245,12 @@ function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose:
             <div><label className="label" htmlFor="p-old">Old price (optional)</label><input id="p-old" type="number" min={0} className="input" value={d.old_price ?? ''} onChange={(e) => set('old_price', e.target.value ? Number(e.target.value) : null)} /></div>
             <div><label className="label" htmlFor="p-stock">Stock *</label><input id="p-stock" required type="number" min={0} className="input" value={d.stock} onChange={(e) => set('stock', Number(e.target.value))} /></div>
           </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+            <label className="label" htmlFor="p-sale">Flash sale ends (optional)</label>
+            <input id="p-sale" type="datetime-local" className="input !bg-white" value={toLocalInput(d.sale_ends_at)} onChange={(e) => set('sale_ends_at', e.target.value ? new Date(e.target.value).toISOString() : null)} />
+            <p className="mt-2 text-xs text-slate-600">For a flash sale: put the <b>sale price</b> in “Price” and the <b>normal price</b> in “Old price”. The website shows a countdown, and when the time passes it goes back to the normal price by itself.</p>
+            {d.sale_ends_at && <button type="button" onClick={() => set('sale_ends_at', null)} className="mt-2 text-xs font-semibold text-red-600 underline">Remove flash sale timer</button>}
+          </div>
           <div>
             <span className="label">Condition</span>
             <div className="flex flex-wrap gap-2">
@@ -249,6 +259,7 @@ function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose:
               ))}
             </div>
           </div>
+          <div><label className="label" htmlFor="p-war">Warranty (optional)</label><input id="p-war" className="input" value={d.warranty ?? ''} onChange={(e) => set('warranty', e.target.value)} placeholder="Empty = shop default (see Settings)" maxLength={80} /></div>
           <div><label className="label" htmlFor="p-desc">Description</label><textarea id="p-desc" className="input min-h-24" value={d.description ?? ''} onChange={(e) => set('description', e.target.value)} /></div>
           <div><label className="label" htmlFor="p-specs">Specifications — one per line</label><textarea id="p-specs" className="input min-h-32 font-mono text-xs" value={d.specs ?? ''} onChange={(e) => set('specs', e.target.value)} placeholder={'Processor: Intel Core i5\nRAM: 8 GB\nStorage: 256 GB SSD'} /></div>
           <div className="flex flex-wrap gap-6">
@@ -267,6 +278,8 @@ function ProductEditor({ initial, onClose, onSaved }: { initial: Draft; onClose:
 }
 
 export function AdminProducts() {
+  const { settings } = useStore()
+  const [sharing, setSharing] = useState<Product | null>(null)
   const [list, setList] = useState<Product[] | null>(null)
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<Draft | null>(() => (new URLSearchParams(window.location.search).get('new') ? emptyDraft() : null))
@@ -308,7 +321,8 @@ export function AdminProducts() {
                   </td>
                   <td className="px-4 py-3 font-semibold">{rwf(p.price)}</td>
                   <td className="px-4 py-3">
-                    <input type="number" min={0} value={p.stock} onChange={(e) => quick(p, { stock: Math.max(0, Number(e.target.value)) })} className={`w-20 rounded-lg border px-2 py-1.5 ${p.stock === 0 ? 'border-red-300 text-red-600' : 'border-slate-300'}`} aria-label="Stock" />
+                    <input type="number" min={0} value={p.stock} onChange={(e) => quick(p, { stock: Math.max(0, Number(e.target.value)) })} className={`w-20 rounded-lg border px-2 py-1.5 ${p.stock === 0 ? 'border-red-300 text-red-600' : p.stock <= settings.low_stock_threshold ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-slate-300'}`} aria-label="Stock" />
+                    {p.stock > 0 && p.stock <= settings.low_stock_threshold && <span className="ml-2 text-xs font-semibold text-amber-600">Low</span>}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-1.5">
@@ -318,6 +332,7 @@ export function AdminProducts() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
+                      <button onClick={() => setSharing(p)} className="grid h-9 w-9 place-items-center rounded-lg text-green-600 hover:bg-green-50" aria-label="Share"><Share2 className="h-4 w-4" /></button>
                       <button onClick={() => setEditing({ ...p })} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-slate-100" aria-label="Edit"><Pencil className="h-4 w-4" /></button>
                       <button onClick={() => remove(p)} className="grid h-9 w-9 place-items-center rounded-lg text-red-500 hover:bg-red-50" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>
                     </div>
@@ -329,6 +344,7 @@ export function AdminProducts() {
           {filtered.length === 0 && <p className="flex flex-col items-center gap-2 py-12 text-slate-500"><Package className="h-8 w-8" /> No products found.</p>}
         </div>
       )}
+      {sharing && <ShareDialog product={sharing} settings={settings} onClose={() => setSharing(null)} />}
       {editing && <ProductEditor initial={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
     </>
   )
@@ -342,9 +358,22 @@ export function AdminOrders() {
   useEffect(() => {
     supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).then(({ data }) => setList((data as Order[]) ?? []))
   }, [])
+  const [msg, setMsg] = useState('')
+  const [note, setNote] = useState('')
+  const { settings } = useStore()
   const setStatus = async (o: Order, status: Order['status']) => {
+    if (status === o.status) return
+    setMsg('')
+    const before = o.status
     setList((l) => l?.map((x) => (x.id === o.id ? { ...x, status } : x)) ?? null)
-    await supabase.from('orders').update({ status }).eq('id', o.id)
+    try {
+      const r = await callStorefront<{ emailed?: boolean }>({ action: 'order_status', order_id: o.id, status, note: note.trim() || undefined })
+      setNote('')
+      setMsg(o.email ? (r?.emailed ? `Updated. ${o.customer_name} was told by email.` : 'Updated. The email could not be sent (check Brevo).') : 'Updated. This customer gave no email, so no email was sent — use WhatsApp.')
+    } catch (e) {
+      setList((l) => l?.map((x) => (x.id === o.id ? { ...x, status: before } : x)) ?? null)
+      setMsg(`Could not update: ${(e as Error).message}`)
+    }
   }
   const shown = (list ?? []).filter((o) => !filter || o.status === filter)
 
@@ -352,12 +381,13 @@ export function AdminOrders() {
     <>
       <Title title="Orders" text="Orders placed on the website. Confirm with the customer, then mark as completed." />
       <div className="mb-4 flex flex-wrap gap-2">
-        {(['', 'new', 'confirmed', 'completed', 'cancelled'] as const).map((s) => (
+        {(['', 'new', 'confirmed', 'ready', 'completed', 'cancelled'] as const).map((s) => (
           <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${filter === s ? 'bg-navy-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
             {s || 'All'} {list && <span className="opacity-60">({(s ? list.filter((o) => o.status === s) : list).length})</span>}
           </button>
         ))}
       </div>
+      {msg && <p className="mb-4 rounded-xl bg-slate-100 p-3 text-sm font-medium text-slate-700">{msg}</p>}
       {list === null ? <Loader2 className="h-8 w-8 animate-spin text-brand-600" /> : shown.length === 0 ? <div className="card p-12 text-center text-slate-500">No orders here yet.</div> : (
         <div className="space-y-3">
           {shown.map((o) => (
@@ -372,16 +402,19 @@ export function AdminOrders() {
                 <div className="grid gap-6 border-t border-slate-100 bg-slate-50/60 p-5 md:grid-cols-2">
                   <div className="space-y-2 text-sm">
                     {o.order_items?.map((i) => <div key={i.id} className="flex justify-between"><span>{i.name} × {i.qty}</span><b>{rwf(i.price * i.qty)}</b></div>)}
+                    {(o.discount ?? 0) > 0 && <div className="flex justify-between text-green-700"><span>Promo {o.promo_code}</span><span>− {rwf(o.discount ?? 0)}</span></div>}
                     <div className="flex justify-between border-t border-slate-200 pt-2 font-bold"><span>Total</span><span>{rwf(o.total)}</span></div>
                   </div>
                   <div className="space-y-2 text-sm text-slate-600">
                     {o.email && <p>Email: <a className="text-brand-700" href={`mailto:${o.email}`}>{o.email}</a></p>}
                     {o.address && <p>Address: {o.address}</p>}
                     {o.notes && <p>Notes: {o.notes}</p>}
+                    <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Message for the customer (optional, goes in the email)" className="input !py-2 text-sm" maxLength={300} />
                     <div className="flex flex-wrap gap-2 pt-2">
+                      <button onClick={() => downloadInvoice({ number: o.order_number, date: o.created_at, status: o.status, customer: { name: o.customer_name, phone: o.phone, email: o.email, address: o.address }, fulfilment: o.fulfilment, items: (o.order_items ?? []).map((i) => ({ name: i.name, qty: i.qty, price: i.price })), subtotal: o.subtotal ?? o.total + (o.discount ?? 0), discount: o.discount ?? 0, promo: o.promo_code, total: o.total, shop: { phone: settings.phone, email: settings.email, address: settings.address, whatsapp: settings.whatsapp }, warranty: settings.default_warranty })} className="btn-outline !px-4 !py-2"><FileDown className="h-4 w-4" /> Invoice</button>
                       <a href={waLink(toWa(o.phone), `Hello ${o.customer_name}, this is Loyal Tech about your order ${o.order_number} (${rwf(o.total)}).`)} target="_blank" rel="noreferrer" className="btn-whatsapp !px-4 !py-2"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
                       <select value={o.status} onChange={(e) => setStatus(o, e.target.value as Order['status'])} className="input !w-auto !py-2">
-                        {(['new', 'confirmed', 'completed', 'cancelled'] as const).map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+                        {(['new', 'confirmed', 'ready', 'completed', 'cancelled'] as const).map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
                       </select>
                     </div>
                   </div>
@@ -472,7 +505,8 @@ export function AdminSettings() {
   const [saved, setSaved] = useState(false)
   useEffect(() => { supabase.from('settings').select('*').eq('id', 1).single().then(({ data }) => setS(data as Settings)) }, [])
   if (!s) return <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
-  const fields: [keyof Settings, string, string?][] = [
+  type TextKey = 'whatsapp' | 'phone' | 'email' | 'address' | 'hours' | 'instagram' | 'announcement' | 'default_warranty'
+  const fields: [TextKey, string, string?][] = [
     ['whatsapp', 'WhatsApp number (international format, digits only)', '250783566715'],
     ['phone', 'Phone number shown on the website'],
     ['email', 'Email (receives order & message notifications)'],
@@ -480,6 +514,7 @@ export function AdminSettings() {
     ['hours', 'Opening hours'],
     ['instagram', 'Instagram username'],
     ['announcement', 'Announcement bar (leave empty to hide)'],
+    ['default_warranty', 'Default warranty shown on products', '3 months shop warranty'],
   ]
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -491,8 +526,23 @@ export function AdminSettings() {
       <Title title="Settings" text="Contact details shown across the website." />
       <form onSubmit={save} className="card max-w-2xl space-y-5 p-6">
         {fields.map(([k, label, ph]) => (
-          <div key={k}><label className="label" htmlFor={`s-${k}`}>{label}</label><input id={`s-${k}`} className="input" placeholder={ph} value={s[k] ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value })} /></div>
+          <div key={k}><label className="label" htmlFor={`s-${k}`}>{label}</label><input id={`s-${k}`} className="input" placeholder={ph} value={(s[k] as string | null) ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value })} /></div>
         ))}
+        <div>
+          <label className="label" htmlFor="s-low">Low-stock alert: warn me when a product has this many left or fewer</label>
+          <input id="s-low" type="number" min={0} max={50} className="input" value={s.low_stock_threshold} onChange={(e) => setS({ ...s, low_stock_threshold: Math.max(0, Number(e.target.value)) })} />
+        </div>
+        <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+          <p className="font-bold">Website features <span className="font-normal text-slate-500">— switch off if you do not want them</span></p>
+          {([['enable_filters', 'Shop filters (RAM, storage, processor, screen, price)'], ['enable_compare', 'Compare products side by side']] as const).map(([k, label]) => (
+            <label key={k} className="flex cursor-pointer items-center justify-between gap-4 text-sm font-medium">
+              <span>{label}</span>
+              <button type="button" role="switch" aria-checked={s[k]} onClick={() => setS({ ...s, [k]: !s[k] })} className={`relative h-7 w-12 shrink-0 rounded-full transition ${s[k] ? 'bg-brand-600' : 'bg-slate-300'}`}>
+                <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${s[k] ? 'left-[22px]' : 'left-0.5'}`} />
+              </button>
+            </label>
+          ))}
+        </div>
         <button className="btn-primary">{saved ? <><Check className="h-4 w-4" /> Saved</> : 'Save settings'}</button>
       </form>
     </>

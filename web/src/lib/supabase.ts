@@ -23,17 +23,21 @@ export type Product = {
   featured: boolean
   active: boolean
   images: string[]
+  warranty?: string | null
+  sale_ends_at?: string | null
   created_at: string
   categories?: Pick<Category, 'name' | 'slug'> | null
 }
 export type Review = { id: number; product_id: number; name: string; rating: number; comment: string | null; approved: boolean; created_at: string }
 export type Settings = {
   whatsapp: string; phone: string; email: string; address: string; hours: string; instagram: string; announcement: string | null
+  enable_filters: boolean; enable_compare: boolean; default_warranty: string | null; low_stock_threshold: number
 }
 export type Order = {
   id: string; order_number: string; customer_name: string; phone: string; email: string | null
   fulfilment: 'pickup' | 'delivery'; address: string | null; notes: string | null; total: number
-  status: 'new' | 'confirmed' | 'completed' | 'cancelled'; created_at: string
+  status: 'new' | 'confirmed' | 'ready' | 'completed' | 'cancelled'; created_at: string
+  subtotal?: number | null; discount?: number; promo_code?: string | null
   order_items?: { id: number; name: string; price: number; qty: number; product_id: number | null }[]
 }
 

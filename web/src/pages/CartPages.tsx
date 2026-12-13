@@ -1,12 +1,13 @@
 import { useT } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CheckCircle2, Heart, Lock, MessageCircle, Minus, Plus, ShoppingBag, ShoppingCart, Store, Trash2, Truck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, FileDown, Heart, Lock, PackageSearch, Tag, X, MessageCircle, Minus, Plus, ShoppingBag, ShoppingCart, Store, Trash2, Truck } from 'lucide-react'
 import { callStorefront, PRODUCT_SELECT, supabase, type Product } from '../lib/supabase'
 import { useStore, type CartItem } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { rwf, productUrl, waLink } from '../lib/format'
 import { Empty, PageHeader } from '../components/ui'
+import { downloadInvoice } from '../lib/invoice'
 
 function Thumb({ image, name }: { image: string | null; name: string }) {
   return (
@@ -16,11 +17,62 @@ function Thumb({ image, name }: { image: string | null; name: string }) {
   )
 }
 
+
+/** Promo code state shared by the cart and checkout pages. The server decides the discount; the page only shows it. */
+function usePromo() {
+  const { cart, promoCode, setPromoCode } = useStore()
+  const [info, setInfo] = useState<{ discount: number; subtotal: number; total: number; label: string } | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const key = cart.map((i) => `${i.id}x${i.qty}`).join(',')
+
+  const check = async (code: string, remember: boolean) => {
+    setBusy(true); setErr('')
+    try {
+      const r = await callStorefront<{ discount: number; subtotal: number; total: number; label: string }>({
+        action: 'check_promo', code, items: cart.map((i) => ({ product_id: i.id, qty: i.qty })),
+      })
+      setInfo(r); if (remember) setPromoCode(code.toUpperCase())
+    } catch (e) {
+      setInfo(null); setErr((e as Error).message)
+      if (!remember) setPromoCode('')
+    } finally { setBusy(false) }
+  }
+  // Re-check a saved code when the cart changes (the amount depends on what is in the cart).
+  useEffect(() => { if (promoCode && cart.length) check(promoCode, false); else setInfo(null) }, [key, promoCode]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { code: promoCode, info, err, busy, apply: (c: string) => check(c.trim().toUpperCase(), true), remove: () => { setPromoCode(''); setInfo(null); setErr('') } }
+}
+
+function PromoBox({ promo }: { promo: ReturnType<typeof usePromo> }) {
+  const tr = useT()
+  const [v, setV] = useState('')
+  if (promo.code && promo.info) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm">
+        <span className="flex items-center gap-2 font-semibold text-green-700"><Tag className="h-4 w-4" /> {promo.code} · {promo.info.label}</span>
+        <button onClick={promo.remove} aria-label={tr('Remove')} className="text-green-700 hover:text-red-600"><X className="h-4 w-4" /></button>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) promo.apply(v) }} className="flex gap-2">
+        <input value={v} onChange={(e) => setV(e.target.value.toUpperCase())} maxLength={24} placeholder={tr('Promo code')} aria-label={tr('Promo code')} className="input !py-2.5 uppercase" />
+        <button disabled={promo.busy || !v.trim()} className="btn-outline shrink-0 !px-4 !py-2.5 text-sm">{tr('Apply')}</button>
+      </form>
+      {promo.err && <p className="mt-2 text-xs font-medium text-red-600">{promo.err}</p>}
+    </div>
+  )
+}
+
 export function CartPage() {
   const tr = useT()
   useTitle('Your cart')
   const { cart, setQty, removeFromCart, cartTotal, settings } = useStore()
-  const waText = `Hello Loyal Tech, I'd like to order:\n${cart.map((i) => `• ${i.name} × ${i.qty} — ${rwf(i.price * i.qty)}\n  ${productUrl(i.slug)}${i.image ? `\n  📷 ${i.image}` : ''}`).join('\n')}\n*Total: ${rwf(cartTotal)}*`
+  const promo = usePromo()
+  const discount = promo.info?.discount ?? 0
+  const waText = `Hello Loyal Tech, I'd like to order:\n${cart.map((i) => `• ${i.name} × ${i.qty} — ${rwf(i.price * i.qty)}\n  ${productUrl(i.slug)}${i.image ? `\n  📷 ${i.image}` : ''}`).join('\n')}\n${discount ? `\nPromo ${promo.code}: -${rwf(discount)}` : ''}\n*Total: ${rwf(cartTotal - discount)}*`
 
   return (
     <>
@@ -53,7 +105,9 @@ export function CartPage() {
               <h2 className="text-lg font-bold">{tr('Order summary')}</h2>
               <div className="flex justify-between text-sm text-slate-600"><span>{tr('Subtotal ({n} items)', { n: cart.reduce((s, i) => s + i.qty, 0) })}</span><span>{rwf(cartTotal)}</span></div>
               <div className="flex justify-between text-sm text-slate-600"><span>{tr('Delivery')}</span><span>{tr('Confirmed on call')}</span></div>
-              <div className="flex justify-between border-t border-slate-200 pt-4 text-lg font-extrabold text-navy-900"><span>{tr('Total')}</span><span>{rwf(cartTotal)}</span></div>
+              <PromoBox promo={promo} />
+              {discount > 0 && <div className="flex justify-between text-sm font-semibold text-green-700"><span>{tr('Promo discount')}</span><span>- {rwf(discount)}</span></div>}
+              <div className="flex justify-between border-t border-slate-200 pt-4 text-lg font-extrabold text-navy-900"><span>{tr('Total')}</span><span>{rwf(cartTotal - discount)}</span></div>
               <Link to="/checkout" className="btn-primary w-full !py-3.5">{tr('Checkout')} <ArrowRight className="h-4 w-4" /></Link>
               <a href={waLink(settings.whatsapp, waText)} target="_blank" rel="noreferrer" className="btn-whatsapp w-full !py-3.5"><MessageCircle className="h-5 w-5" /> {tr('Send cart on WhatsApp')}</a>
               <p className="flex items-center justify-center gap-1.5 text-xs text-slate-500"><Lock className="h-3.5 w-3.5" /> {tr('Pay on pickup, delivery or Mobile Money')}</p>
@@ -68,7 +122,9 @@ export function CartPage() {
 export function CheckoutPage() {
   const tr = useT()
   useTitle('Checkout')
-  const { cart, cartTotal, clearCart, profile, session } = useStore()
+  const { cart, cartTotal, clearCart, profile, session, setPromoCode } = useStore()
+  const promo = usePromo()
+  const discount = promo.info?.discount ?? 0
   const nav = useNavigate()
   const [f, setF] = useState({ name: '', phone: '', email: '', fulfilment: 'pickup', address: '', notes: '' })
   useEffect(() => {
@@ -84,12 +140,13 @@ export function CheckoutPage() {
     e.preventDefault()
     setBusy(true); setErr('')
     try {
-      const res = await callStorefront<{ order_number: string; total: number; items: { name: string; qty: number; price: number }[] }>({
+      const res = await callStorefront<{ order_number: string; total: number; subtotal: number; discount: number; promo_code: string | null; items: { name: string; qty: number; price: number }[] }>({
         action: 'place_order',
         customer: f,
+        promo_code: promo.info ? promo.code : '',
         items: cart.map((i) => ({ product_id: i.id, qty: i.qty })),
       })
-      clearCart()
+      clearCart(); setPromoCode('')
       nav('/order-success', { state: { ...res, customer: f } })
     } catch (e) {
       setErr((e as Error).message)
@@ -133,9 +190,11 @@ export function CheckoutPage() {
               <div key={i.id} className="flex justify-between gap-3 text-sm"><span className="text-slate-600">{i.name} <b className="text-slate-800">× {i.qty}</b></span><span className="shrink-0 font-semibold">{rwf(i.price * i.qty)}</span></div>
             ))}
           </div>
-          <div className="flex justify-between border-t border-slate-200 pt-4 text-lg font-extrabold text-navy-900"><span>{tr('Total')}</span><span>{rwf(cartTotal)}</span></div>
+          <PromoBox promo={promo} />
+          {discount > 0 && <div className="flex justify-between text-sm font-semibold text-green-700"><span>{tr('Promo discount')}</span><span>- {rwf(discount)}</span></div>}
+          <div className="flex justify-between border-t border-slate-200 pt-4 text-lg font-extrabold text-navy-900"><span>{tr('Total')}</span><span>{rwf(cartTotal - discount)}</span></div>
           {err && <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{err}</p>}
-          <button disabled={busy} className="btn-primary w-full !py-3.5">{busy ? 'Placing order…' : 'Place order'}</button>
+          <button disabled={busy} className="btn-primary w-full !py-3.5">{busy ? tr('Placing order…') : tr('Place order')}</button>
           <p className="text-center text-xs text-slate-500">{tr('By placing your order you agree to be contacted by Loyal Tech about this order.')}</p>
         </aside>
       </form>
@@ -143,7 +202,7 @@ export function CheckoutPage() {
   )
 }
 
-type SuccessState = { order_number: string; total: number; items: { name: string; qty: number; price: number }[]; customer: { name: string; fulfilment: string; address: string } }
+type SuccessState = { order_number: string; total: number; subtotal?: number; discount?: number; promo_code?: string | null; items: { name: string; qty: number; price: number }[]; customer: { name: string; phone: string; email: string; fulfilment: string; address: string } }
 
 export function OrderSuccessPage() {
   const tr = useT()
@@ -166,7 +225,18 @@ export function OrderSuccessPage() {
           <a href={waLink(settings.whatsapp, text)} target="_blank" rel="noreferrer" className="btn-whatsapp w-full !py-4 text-base"><MessageCircle className="h-5 w-5" /> {tr('Send order on WhatsApp')}</a>
           <div className="rounded-xl bg-slate-50 p-4 text-left text-sm">
             {s.items.map((i) => <div key={i.name} className="flex justify-between py-1"><span>{i.name} × {i.qty}</span><span className="font-semibold">{rwf(i.price * i.qty)}</span></div>)}
+            {!!s.discount && <div className="flex justify-between py-1 font-semibold text-green-700"><span>{tr('Promo discount')} ({s.promo_code})</span><span>- {rwf(s.discount)}</span></div>}
             <div className="mt-2 flex justify-between border-t border-slate-200 pt-2 font-bold"><span>{tr('Total')}</span><span>{rwf(s.total)}</span></div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Link to={`/track?order=${encodeURIComponent(s.order_number)}`} state={{ phone: s.customer.phone }} className="btn-outline !py-3"><PackageSearch className="h-4 w-4" /> {tr('Track this order')}</Link>
+            <button onClick={() => downloadInvoice({
+              number: s.order_number, date: new Date().toISOString(), status: 'Received',
+              customer: { name: s.customer.name, phone: s.customer.phone, email: s.customer.email, address: s.customer.address },
+              fulfilment: s.customer.fulfilment === 'delivery' ? 'delivery' : 'pickup', items: s.items,
+              subtotal: s.subtotal ?? s.total, discount: s.discount ?? 0, promo: s.promo_code, total: s.total,
+              shop: { phone: settings.phone, email: settings.email, address: settings.address }, warranty: settings.default_warranty,
+            })} className="btn-outline !py-3"><FileDown className="h-4 w-4" /> {tr('Download invoice (PDF)')}</button>
           </div>
           <Link to="/shop" className="inline-flex items-center gap-2 text-sm font-semibold text-brand-700 hover:underline"><ArrowLeft className="h-4 w-4" /> {tr('Continue shopping')}</Link>
         </div>

@@ -12,6 +12,8 @@ import ProductPage from './pages/ProductPage'
 import { CartPage, CheckoutPage, OrderSuccessPage, WishlistPage } from './pages/CartPages'
 import RequestPage from './pages/RequestPage'
 import AccountPage from './pages/Account'
+import ComparePage from './pages/ComparePage'
+import TrackPage from './pages/TrackPage'
 import { AboutPage, ContactPage, FaqPage, NotFoundPage, ServicesPage } from './pages/InfoPages'
 import { ADMIN } from './lib/adminPath'
 const AdminShell = lazy(() => import('./pages/admin/AdminShell'))
@@ -22,6 +24,9 @@ const AdminOrders = lazy(() => admin().then((m) => ({ default: m.AdminOrders }))
 const AdminReviews = lazy(() => admin().then((m) => ({ default: m.AdminReviews })))
 const AdminMessages = lazy(() => admin().then((m) => ({ default: m.AdminMessages })))
 const AdminRequests = lazy(() => admin().then((m) => ({ default: m.AdminRequests })))
+const adminX = () => import('./pages/admin/AdminExtras')
+const AdminReports = lazy(() => adminX().then((m) => ({ default: m.AdminReports })))
+const AdminPromos = lazy(() => adminX().then((m) => ({ default: m.AdminPromos })))
 const AdminSettings = lazy(() => admin().then((m) => ({ default: m.AdminSettings })))
 
 export default function App() {
@@ -45,6 +50,8 @@ export default function App() {
             <Route path="contact" element={<ContactPage />} />
             <Route path="request" element={<RequestPage />} />
             <Route path="account" element={<AccountPage />} />
+            <Route path="compare" element={<ComparePage />} />
+            <Route path="track" element={<TrackPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path={ADMIN.slice(1)} element={<AdminShell />}>
@@ -54,6 +61,8 @@ export default function App() {
             <Route path="reviews" element={<AdminReviews />} />
             <Route path="requests" element={<AdminRequests />} />
             <Route path="messages" element={<AdminMessages />} />
+            <Route path="reports" element={<AdminReports />} />
+            <Route path="promos" element={<AdminPromos />} />
             <Route path="settings" element={<AdminSettings />} />
           </Route>
         </Routes>

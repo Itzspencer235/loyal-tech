@@ -1,12 +1,13 @@
 import { useT } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Check, ChevronRight, Heart, Maximize2, Minus, MessageCircle, PackageX, Plus, ShieldCheck, ShoppingCart, Star, Truck, RefreshCw } from 'lucide-react'
+import { Check, ChevronRight, GitCompareArrows, Heart, Maximize2, Minus, MessageCircle, PackageX, Plus, ShieldCheck, ShoppingCart, Star, Truck, RefreshCw } from 'lucide-react'
 import { supabase, PRODUCT_SELECT, type Product, type Review } from '../lib/supabase'
 import { useStore } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { conditionLabel, imgUrl, rwf, timeAgo, productUrl, waLink } from '../lib/format'
-import { Empty, ProductCard, ProductImage, Stars } from '../components/ui'
+import { Countdown, Empty, ProductCard, ProductImage, Stars } from '../components/ui'
+import { pricing } from '../lib/pricing'
 import Lightbox from '../components/Lightbox'
 
 function ReviewForm({ productId, onDone }: { productId: number; onDone: () => void }) {
@@ -54,7 +55,7 @@ function ReviewForm({ productId, onDone }: { productId: number; onDone: () => vo
 export default function ProductPage() {
   const tr = useT()
   const { slug } = useParams()
-  const { addToCart, toggleWish, inWishlist, settings } = useStore()
+  const { addToCart, toggleWish, inWishlist, settings, inCompare, toggleCompare } = useStore()
   const [p, setP] = useState<Product | null | undefined>(undefined)
   const [reviews, setReviews] = useState<Review[]>([])
   const [related, setRelated] = useState<Product[]>([])
@@ -83,10 +84,11 @@ export default function ProductPage() {
   if (p === null) return <div className="container-x py-24"><Empty icon={PackageX} title={tr('Product not found')} text={tr('This product may have been sold out or removed.')} action={<Link to="/shop" className="btn-dark">{tr('Back to shop')}</Link>} /></div>
 
   const avg = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0
-  const discount = p.old_price && p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0
+  const { price, old, discount, flash, endsAt } = pricing(p)
+  const warranty = (p.warranty ?? '').trim() || (settings.default_warranty ?? '').trim()
   const wished = inWishlist(p.id)
   const specs = (p.specs ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
-  const waText = `${tr("Hello Loyal Tech, I'm interested in:")}\n*${p.name}*\n${tr('Price')}: ${rwf(p.price)}\n${tr('Qty')}: ${qty}\n${productUrl(p.slug)}${p.images[0] ? `\n📷 ${p.images[0]}` : ''}`
+  const waText = `${tr("Hello Loyal Tech, I'm interested in:")}\n*${p.name}*\n${tr('Price')}: ${rwf(price)}\n${tr('Qty')}: ${qty}\n${productUrl(p.slug)}${p.images[0] ? `\n📷 ${p.images[0]}` : ''}`
 
   return (
     <div className="container-x py-8">
@@ -108,7 +110,7 @@ export default function ProductPage() {
                 </span>
               </button>
             ) : <ProductImage width={1200} product={p} />}
-            {discount > 0 && <span className="pointer-events-none absolute left-5 top-5 rounded-full bg-red-500 px-3 py-1 text-sm font-bold text-white">-{discount}%</span>}
+            {discount > 0 && <span className="pointer-events-none absolute left-5 top-5 rounded-full bg-red-500 px-3 py-1 text-sm font-bold text-white">{flash ? `${tr('Flash sale')} ` : ''}-{discount}%</span>}
           </div>
           {full && <Lightbox images={p.images} start={img} alt={p.name} onClose={(i) => { setImg(i); setFull(false) }} />}
           {p.images.length > 1 && (
@@ -132,13 +134,15 @@ export default function ProductPage() {
             <Stars value={avg} /> {reviews.length ? `${avg.toFixed(1)} · ${tr(reviews.length > 1 ? '{n} reviews' : '{n} review', { n: reviews.length })}` : tr('No reviews yet — be the first')}
           </button>
           <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="whitespace-nowrap text-3xl font-extrabold text-navy-900 sm:text-4xl">{rwf(p.price)}</span>
-            {discount > 0 && <span className="whitespace-nowrap text-lg text-slate-400 line-through">{rwf(p.old_price!)}</span>}
+            <span className="whitespace-nowrap text-3xl font-extrabold text-navy-900 sm:text-4xl">{rwf(price)}</span>
+            {old && <span className="whitespace-nowrap text-lg text-slate-400 line-through">{rwf(old)}</span>}
           </div>
+          {flash && endsAt && <div className="mt-3"><Countdown endsAt={endsAt} /></div>}
           <p className={`mt-3 flex items-center gap-2 text-sm font-semibold ${p.stock > 0 ? 'text-green-700' : 'text-red-600'}`}>
             <span className={`h-2 w-2 rounded-full ${p.stock > 0 ? 'bg-green-500' : 'bg-red-500'}`} />
             {p.stock > 0 ? (p.stock <= 3 ? tr('Only {n} left in stock', { n: p.stock }) : tr('In stock')) : tr('Out of stock — ask us for availability')}
           </p>
+          {warranty && <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-green-50 px-3.5 py-1.5 text-sm font-semibold text-green-700"><ShieldCheck className="h-4 w-4" /> {warranty}</p>}
           {p.description && <p className="mt-6 leading-relaxed text-slate-600">{p.description}</p>}
 
           {p.stock > 0 && (
@@ -159,6 +163,11 @@ export default function ProductPage() {
               <Heart className={`h-5 w-5 ${wished ? 'fill-red-500' : ''}`} />
             </button>
           </div>
+          {settings.enable_compare && (
+            <button onClick={() => toggleCompare(p)} className={`mt-3 inline-flex items-center gap-2 text-sm font-semibold ${inCompare(p.id) ? 'text-brand-700' : 'text-slate-500 hover:text-brand-700'}`}>
+              <GitCompareArrows className="h-4 w-4" /> {inCompare(p.id) ? tr('Added to compare — tap to remove') : tr('Compare with other products')}
+            </button>
+          )}
 
           <div className="mt-8 grid gap-3 rounded-2xl bg-slate-100/70 p-5 text-sm sm:grid-cols-3">
             <span className="flex items-center gap-2 font-medium text-slate-700"><ShieldCheck className="h-5 w-5 text-brand-600" /> {tr('Tested & genuine')}</span>

@@ -6,6 +6,9 @@
 //   POST { action: "identify", photo: "uploads/..." }            -> Gemini describes the item in a photo
 //   POST { action: "assistant", messages: [{ role, text }] }     -> Gemini shopping assistant over the catalog
 //   POST { action: "describe_product", images, name, brand, notes } (admins only) -> Gemini writes name, description, specs
+//   POST { action: "check_promo", code, items } -> discount for a promo code
+//   POST { action: "track_order", order_number, phone } -> status + history of one order (phone must match)
+//   POST { action: "order_status", order_id, status, note } (admins only) -> change status, log it, email the customer
 //   POST { action: "cloudinary_sign" } (admins only) -> signature for a direct product-photo upload to Cloudinary
 // Emails go out through Brevo when BREVO_API_KEY and BREVO_SENDER_EMAIL secrets are set.
 // AI features need the GEMINI_API_KEY secret (optional GEMINI_MODEL, default gemini-3.5-flash-lite).
@@ -29,6 +32,24 @@ const rwf = (n: number) => `${n.toLocaleString("en-US")} RWF`;
 const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const clean = (s: unknown, max = 300) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+
+// Flash sales: while sale_ends_at is in the future, `price` is the sale price. Afterwards the normal price (old_price) applies.
+const saleOver = (p: any) => Boolean(p.sale_ends_at) && new Date(p.sale_ends_at).getTime() <= Date.now() && p.old_price != null;
+const effPrice = (p: any): number => (saleOver(p) ? p.old_price : p.price);
+
+const digits = (s: unknown) => String(s ?? "").replace(/\D/g, "");
+const sameDigits = (a: string, b: string) => a.length >= 8 && b.length >= 8 && a.slice(-9) === b.slice(-9);
+
+const hits = new Map<string, number[]>();
+function tooMany(req: Request, limit = 12, windowMs = 10 * 60 * 1000) {
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  const now = Date.now();
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < windowMs);
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 5000) hits.clear();
+  return recent.length > limit;
+}
 
 async function userIdFrom(req: Request): Promise<string | null> {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -170,10 +191,10 @@ async function assistant(body: any) {
     .filter((m: any) => m.text);
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return json({ error: "Ask a question." }, 400);
   const { data: products } = await db.from("products")
-    .select("id,name,brand,price,old_price,condition,stock,specs,categories(name)").eq("active", true).limit(300);
+    .select("id,name,brand,price,old_price,sale_ends_at,condition,stock,specs,categories(name)").eq("active", true).limit(300);
   const s = await getSettings();
   const catalog = (products ?? []).map((p: any) =>
-    `#${p.id} | ${p.name} | ${p.brand ?? "-"} | ${p.categories?.name ?? "-"} | ${p.price} RWF | ${p.condition} | ${p.stock > 0 ? "in stock" : "sold out"} | ${(p.specs ?? "").replace(/\n/g, "; ").slice(0, 160)}`).join("\n");
+    `#${p.id} | ${p.name} | ${p.brand ?? "-"} | ${p.categories?.name ?? "-"} | ${effPrice(p)} RWF | ${p.condition} | ${p.stock > 0 ? "in stock" : "sold out"} | ${(p.specs ?? "").replace(/\n/g, "; ").slice(0, 160)}`).join("\n");
   const system = `You are the friendly shopping assistant of Loyal Tech, a computer shop in Kigali, Rwanda (WhatsApp ${s.phone}).
 Help customers choose laptops, desktops, monitors, accessories, storage, networking and repairs. Answer in the customer's language (English, French or Kinyarwanda), briefly (max 120 words), with prices in RWF.
 Only recommend products from this catalogue, by id. Never invent products, prices or stock. If nothing fits, say so and suggest sending a request with a photo on the Request page or asking on WhatsApp. For repairs, suggest the Repairs page or WhatsApp.
@@ -265,7 +286,7 @@ const wrap = (title: string, inner: string) => `
   </div>
 </div>`;
 
-async function placeOrder(body: any, userId: string | null) {
+async function placeOrder(body: any, userId: string | null, req: Request) {
   const c = body?.customer ?? {};
   const customer = {
     customer_name: clean(c.name, 80),
@@ -290,7 +311,7 @@ async function placeOrder(body: any, userId: string | null) {
   if (!qtyById.size) return json({ error: "Your cart is empty." }, 400);
 
   const { data: products, error } = await db
-    .from("products").select("id,name,price,stock,active").in("id", [...qtyById.keys()]);
+    .from("products").select("id,name,price,old_price,sale_ends_at,stock,active").in("id", [...qtyById.keys()]);
   if (error) return json({ error: "Could not load products." }, 500);
 
   const lines = [];
@@ -298,15 +319,35 @@ async function placeOrder(body: any, userId: string | null) {
     const p = products?.find((x) => x.id === id);
     if (!p || !p.active) return json({ error: "A product in your cart is no longer available." }, 409);
     if (p.stock < qty) return json({ error: `Only ${p.stock} left of ${p.name}.` }, 409);
-    lines.push({ product_id: p.id, name: p.name, price: p.price, qty });
+    lines.push({ product_id: p.id, name: p.name, price: effPrice(p), qty });
   }
-  const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
 
-  const { data: order, error: oErr } = await db.from("orders").insert({ ...customer, total, user_id: userId }).select().single();
-  if (oErr || !order) return json({ error: "Could not save your order." }, 500);
+  let discount = 0;
+  let promoCode: string | null = null;
+  let promoId: number | null = null;
+  const rawCode = clean(body?.promo_code, 24).toUpperCase();
+  if (rawCode) {
+    const r = await checkPromo(rawCode, subtotal);
+    if (!r.ok) return json({ error: r.error }, 400);
+    // count the use atomically so a limited code can't be used more often than allowed
+    const ok = await redeemPromo(r.promo);
+    if (!ok) return json({ error: "This promo code has just run out." }, 409);
+    discount = r.discount; promoCode = rawCode; promoId = r.promo.id;
+  }
+  const total = subtotal - discount;
+
+  const { data: order, error: oErr } = await db.from("orders")
+    .insert({ ...customer, total, subtotal, discount, promo_code: promoCode, user_id: userId }).select().single();
+  if (oErr || !order) {
+    if (promoId) await unredeemPromo(promoId);
+    return json({ error: "Could not save your order." }, 500);
+  }
+  await db.from("order_events").insert({ order_id: order.id, status: "new" });
   const { error: iErr } = await db.from("order_items").insert(lines.map((l) => ({ ...l, order_id: order.id })));
   if (iErr) {
     await db.from("orders").delete().eq("id", order.id);
+    if (promoId) await unredeemPromo(promoId);
     return json({ error: "Could not save your order." }, 500);
   }
 
@@ -314,7 +355,9 @@ async function placeOrder(body: any, userId: string | null) {
   const rows = lines.map((l) =>
     `<tr><td style="padding:6px 0">${esc(l.name)} × ${l.qty}</td><td style="text-align:right">${rwf(l.price * l.qty)}</td></tr>`
   ).join("");
-  const table = `<table style="width:100%;border-collapse:collapse">${rows}
+  const discountRow = discount
+    ? `<tr><td style="padding:6px 0;color:#15803d">Promo code ${esc(promoCode)}</td><td style="text-align:right;color:#15803d">− ${rwf(discount)}</td></tr>` : "";
+  const table = `<table style="width:100%;border-collapse:collapse">${rows}${discountRow}
     <tr><td style="padding-top:10px;border-top:1px solid #e2e8f0;font-weight:700">Total</td>
     <td style="padding-top:10px;border-top:1px solid #e2e8f0;text-align:right;font-weight:700">${rwf(total)}</td></tr></table>`;
 
@@ -334,10 +377,128 @@ async function placeOrder(body: any, userId: string | null) {
         <p>Hi ${esc(customer.customer_name)},</p>
         <p>Thank you for your order! We'll call or WhatsApp you shortly on <b>${esc(customer.phone)}</b> to confirm availability and payment.</p>
         ${table}
+        ${trackingLine(req, order.order_number)}
         <p>Questions? WhatsApp us at <a href="https://wa.me/${esc(s.whatsapp)}">${esc(s.phone)}</a>.</p>`), s.email);
   }
 
-  return json({ order_number: order.order_number, total, items: lines });
+  return json({ order_number: order.order_number, total, subtotal, discount, promo_code: promoCode, items: lines });
+}
+
+
+type Promo = { id: number; code: string; kind: "percent" | "fixed"; value: number; min_total: number; max_uses: number | null; used_count: number; expires_at: string | null; active: boolean };
+
+async function checkPromo(code: string, subtotal: number): Promise<{ ok: true; discount: number; promo: Promo } | { ok: false; error: string }> {
+  const { data } = await db.from("promo_codes").select("*").eq("code", code).maybeSingle();
+  const p = data as Promo | null;
+  if (!p || !p.active) return { ok: false, error: "This promo code is not valid." };
+  if (p.expires_at && new Date(p.expires_at).getTime() <= Date.now()) return { ok: false, error: "This promo code has expired." };
+  if (p.max_uses != null && p.used_count >= p.max_uses) return { ok: false, error: "This promo code has already been used up." };
+  if (subtotal < p.min_total) return { ok: false, error: `This code needs an order of at least ${rwf(p.min_total)}.` };
+  const raw = p.kind === "percent" ? Math.floor((subtotal * Math.min(p.value, 100)) / 100) : p.value;
+  return { ok: true, discount: Math.max(0, Math.min(raw, subtotal)), promo: p };
+}
+
+async function redeemPromo(p: Promo): Promise<boolean> {
+  // The update itself is the check: it only matches while the counter and the limit still allow one more use.
+  let cur: Promo | null = p;
+  for (let i = 0; i < 3 && cur; i++) {
+    if (cur.max_uses != null && cur.used_count >= cur.max_uses) return false;
+    const { data } = await db.from("promo_codes").update({ used_count: cur.used_count + 1 })
+      .eq("id", cur.id).eq("used_count", cur.used_count).select("id");
+    if (data?.length) return true;
+    const { data: fresh } = await db.from("promo_codes").select("*").eq("id", cur.id).maybeSingle();
+    cur = fresh as Promo | null;
+  }
+  return false;
+}
+async function unredeemPromo(id: number) {
+  const { data } = await db.from("promo_codes").select("used_count").eq("id", id).maybeSingle();
+  if (data && data.used_count > 0) await db.from("promo_codes").update({ used_count: data.used_count - 1 }).eq("id", id);
+}
+
+async function cartSubtotal(rawItems: unknown) {
+  const qtyById = new Map<number, number>();
+  for (const it of (Array.isArray(rawItems) ? rawItems : []).slice(0, 50) as any[]) {
+    const id = Number(it?.product_id), qty = Math.floor(Number(it?.qty));
+    if (Number.isInteger(id) && qty > 0 && qty <= 100) qtyById.set(id, (qtyById.get(id) ?? 0) + qty);
+  }
+  if (!qtyById.size) return 0;
+  const { data } = await db.from("products").select("id,price,old_price,sale_ends_at").eq("active", true).in("id", [...qtyById.keys()]);
+  return (data ?? []).reduce((s: number, p: any) => s + effPrice(p) * (qtyById.get(p.id) ?? 0), 0);
+}
+
+async function promoAction(body: any) {
+  const code = clean(body?.code, 24).toUpperCase();
+  if (!code) return json({ error: "Enter a promo code." }, 400);
+  const subtotal = await cartSubtotal(body?.items);
+  if (!subtotal) return json({ error: "Your cart is empty." }, 400);
+  const r = await checkPromo(code, subtotal);
+  if (!r.ok) return json({ error: r.error }, 400);
+  return json({ code, discount: r.discount, subtotal, total: subtotal - r.discount,
+    label: r.promo.kind === "percent" ? `${r.promo.value}% off` : `${rwf(r.promo.value)} off` });
+}
+
+const STEP_TEXT: Record<string, { title: string; text: (o: any, s: any) => string }> = {
+  confirmed: { title: "Order confirmed", text: () => "Good news — your order is confirmed. We are preparing it now." },
+  ready: { title: "Order ready", text: (o, s) => o.fulfilment === "delivery"
+    ? "Your order is packed and on its way to you. Please keep your phone nearby."
+    : `Your order is ready for pickup at ${s.address}. Please bring your phone so we can find your order.` },
+  completed: { title: "Order completed", text: (o) => o.fulfilment === "delivery"
+    ? "Your order has been delivered. Thank you for shopping with Loyal Tech!" : "Thank you for collecting your order. Enjoy, and tell us how it goes!" },
+  cancelled: { title: "Order cancelled", text: () => "Your order has been cancelled. If this is a surprise, please contact us and we will sort it out." },
+};
+
+function siteOrigin(req: Request) {
+  const o = req.headers.get("origin") ?? "";
+  return /^https:\/\/[a-z0-9.-]+$/i.test(o) ? o : (Deno.env.get("SITE_URL") ?? "");
+}
+function trackingLine(req: Request, orderNumber: string) {
+  const site = siteOrigin(req);
+  return site ? `<p>Follow your order any time: <a href="${esc(site)}/track?order=${encodeURIComponent(orderNumber)}">${esc(site)}/track</a> (use order number <b>${esc(orderNumber)}</b> and your phone number).</p>` : "";
+}
+
+async function trackOrder(body: any, req: Request) {
+  if (tooMany(req)) return json({ error: "Too many tries. Please wait a few minutes and try again." }, 429);
+  const num = clean(body?.order_number, 20).toUpperCase().replace(/\s+/g, "");
+  const phone = digits(body?.phone);
+  const notFound = json({ error: "We couldn't find an order with these details. Check the order number and the phone number used when ordering." }, 404);
+  if (!/^LT-\d{3,8}$/.test(num) || phone.length < 8) return notFound;
+  const { data: o } = await db.from("orders")
+    .select("id,order_number,customer_name,phone,email,fulfilment,address,notes,total,subtotal,discount,promo_code,status,created_at,order_items(name,price,qty)")
+    .eq("order_number", num).maybeSingle();
+  if (!o || !sameDigits(digits(o.phone), phone)) return notFound;
+  const { data: events } = await db.from("order_events").select("status,note,created_at").eq("order_id", o.id).order("created_at");
+  const s = await getSettings();
+  const { id: _id, ...order } = o as any;
+  return json({ order, events: events ?? [], shop: { name: "Loyal Tech", phone: s.phone, whatsapp: s.whatsapp, email: s.email, address: s.address } });
+}
+
+async function orderStatus(body: any, req: Request) {
+  if (!(await isAdmin(req))) return json({ error: "Only shop admins can do this." }, 403);
+  const status = String(body?.status ?? "");
+  if (!["new", "confirmed", "ready", "completed", "cancelled"].includes(status)) return json({ error: "Unknown status." }, 400);
+  const id = clean(body?.order_id, 60);
+  const { data: o } = await db.from("orders").select("id,order_number,customer_name,email,fulfilment,status").eq("id", id).maybeSingle();
+  if (!o) return json({ error: "Order not found." }, 404);
+  if (o.status === status) return json({ ok: true, unchanged: true });
+  const { error } = await db.from("orders").update({ status }).eq("id", o.id);
+  if (error) return json({ error: "Could not update the order." }, 500);
+  await db.from("order_events").insert({ order_id: o.id, status, note: clean(body?.note, 300) || null });
+  let emailed = false;
+  const step = STEP_TEXT[status];
+  if (step && o.email) {
+    const s = await getSettings();
+    const note = clean(body?.note, 300);
+    const r = await sendEmail([{ email: o.email, name: o.customer_name }], `${step.title} — ${o.order_number}`,
+      wrap(`${step.title} · ${o.order_number}`, `
+        <p>Hi ${esc(o.customer_name)},</p>
+        <p>${esc(step.text(o, s))}</p>
+        ${note ? `<p style="background:#f1f5f9;padding:10px 14px;border-radius:8px">${esc(note)}</p>` : ""}
+        ${trackingLine(req, o.order_number)}
+        <p>Questions? WhatsApp us at <a href="https://wa.me/${esc(s.whatsapp)}">${esc(s.phone)}</a>.</p>`), s.email);
+    emailed = Boolean((r as any).ok);
+  }
+  return json({ ok: true, emailed });
 }
 
 async function contact(body: any) {
@@ -370,7 +531,10 @@ Deno.serve(async (req) => {
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Invalid request" }, 400); }
   try {
-    if (body?.action === "place_order") return await placeOrder(body, await userIdFrom(req));
+    if (body?.action === "place_order") return await placeOrder(body, await userIdFrom(req), req);
+    if (body?.action === "check_promo") return await promoAction(body);
+    if (body?.action === "track_order") return await trackOrder(body, req);
+    if (body?.action === "order_status") return await orderStatus(body, req);
     if (body?.action === "contact") return await contact(body);
     if (body?.action === "request") return await productRequest(body, await userIdFrom(req));
     if (body?.action === "identify") return await identify(body);
