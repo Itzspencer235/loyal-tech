@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LANGS, useI18n, useT } from '../lib/i18n'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { CheckCircle2, Clock, Heart, LayoutDashboard, Mail, PackageSearch, User, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
+import { CheckCircle2, Clock, Download, Share, Heart, LayoutDashboard, Mail, PackageSearch, User, MapPin, Menu, MessageCircle, Phone, Search, ShoppingCart, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { waLink } from '../lib/format'
 import { Instagram, Logo } from './ui'
@@ -9,6 +9,7 @@ import { useScrollY } from './Motion'
 import Assistant from './Assistant'
 import CompareBar from './CompareBar'
 import { ADMIN } from '../lib/adminPath'
+import { useInstall } from '../lib/pwa'
 
 const NAV = [
   { to: '/shop', label: 'Shop' },
@@ -126,6 +127,7 @@ function Header() {
             ))}
             <NavLink to="/track" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50"><PackageSearch className="h-4 w-4" /> {tr('Track order')}</NavLink>
             <NavLink to="/account" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50"><User className="h-4 w-4" /> {session ? tr('My account') : tr('Sign in')}</NavLink>
+            <InstallApp className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left font-semibold text-brand-700 hover:bg-brand-50" />
             {isAdmin && <NavLink to={ADMIN} className="flex items-center gap-2 rounded-xl bg-navy-900 px-4 py-3 font-semibold text-white"><LayoutDashboard className="h-4 w-4" /> {tr('Staff dashboard')}</NavLink>}
             <a href={waLink(settings.whatsapp, 'Hello Loyal Tech!')} target="_blank" rel="noreferrer" className="btn-whatsapp mt-2 w-full">
               <MessageCircle className="h-4 w-4" /> {tr('Chat on WhatsApp')}
@@ -134,6 +136,26 @@ function Header() {
         </div>
       )}
     </header>
+  )
+}
+
+/** "Install app" — uses the browser's own install prompt, or shows the Add to Home Screen steps on iPhone. */
+function InstallApp({ className }: { className: string }) {
+  const tr = useT()
+  const { mode, install } = useInstall()
+  const [help, setHelp] = useState(false)
+  if (!mode) return null
+  return (
+    <>
+      <button type="button" className={className} onClick={() => (mode === 'prompt' ? install() : setHelp((h) => !h))}>
+        <Download className="h-4 w-4" /> {tr('Install app')}
+      </button>
+      {help && (
+        <p className="rounded-xl bg-slate-100 p-3 text-sm font-normal text-slate-700">
+          {tr('On iPhone: tap')} <Share className="mx-1 inline h-4 w-4" /> {tr('then “Add to Home Screen”.')}
+        </p>
+      )}
+    </>
   )
 }
 
@@ -168,6 +190,7 @@ function Footer() {
             <li><Link to="/services#exchange" className="hover:text-white">{tr('Laptop exchange programme')}</Link></li>
             <li><Link to="/request" className="hover:text-white">{tr('Request a product')}</Link></li>
             <li><Link to="/track" className="hover:text-white">{tr('Track my order')}</Link></li>
+            <li><InstallApp className="flex items-center gap-2 hover:text-white" /></li>
             <li><Link to="/account" className="hover:text-white">{tr('My account')}</Link></li>
             <li><Link to="/faq" className="hover:text-white">{tr('FAQ')}</Link></li>
             <li><Link to="/contact" className="hover:text-white">{tr('Contact')}</Link></li>

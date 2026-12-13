@@ -483,4 +483,7 @@ export const rw: Record<string, string> = {
   "cancelled": "cyahagaritswe",
   "Place order": "Tumiza itegeko",
   "Placing order…": "Turimo gutumiza…",
+  "Install app": "Shyira porogaramu",
+  "On iPhone: tap": "Kuri iPhone: kanda",
+  "then “Add to Home Screen”.": "hanyuma “Add to Home Screen”.",
 }

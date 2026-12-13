@@ -12,14 +12,22 @@ export function useAdminApp() {
     if (IS_DEMO) return
     const add = (tag: string, attrs: Record<string, string>) => { const el = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); el.dataset.adminApp = '1'; document.head.appendChild(el) }
     add('meta', { name: 'robots', content: 'noindex, nofollow' })
-    add('link', { rel: 'manifest', href: '/admin.webmanifest' })
+    const shopManifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]:not([data-admin-app])')
+    const shopHref = shopManifest?.getAttribute('href') ?? null
+    shopManifest?.setAttribute('href', '/admin.webmanifest')
+    document.querySelectorAll('link[rel="apple-touch-icon"]').forEach((n) => n.remove())
     add('link', { rel: 'apple-touch-icon', href: '/admin-180.png' })
     add('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' })
     add('meta', { name: 'mobile-web-app-capable', content: 'yes' })
     add('meta', { name: 'apple-mobile-web-app-title', content: 'LT Admin' })
     add('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' })
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/admin-sw.js', { scope: ADMIN }).catch(() => {})
-    return () => document.head.querySelectorAll('[data-admin-app]').forEach((n) => n.remove())
+    return () => {
+      document.head.querySelectorAll('[data-admin-app]').forEach((n) => n.remove())
+      if (shopHref) shopManifest?.setAttribute('href', shopHref)
+      add('link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' })
+      document.head.querySelector('[data-admin-app]')?.removeAttribute('data-admin-app')
+    }
   }, [])
 }
 

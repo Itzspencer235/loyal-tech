@@ -483,4 +483,7 @@ export const fr: Record<string, string> = {
   "cancelled": "annulée",
   "Place order": "Passer la commande",
   "Placing order…": "Commande en cours…",
+  "Install app": "Installer l'application",
+  "On iPhone: tap": "Sur iPhone : touchez",
+  "then “Add to Home Screen”.": "puis « Sur l'écran d'accueil ».",
 }
