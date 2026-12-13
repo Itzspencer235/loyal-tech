@@ -202,13 +202,13 @@ async function requestContext(text: string, req: Request): Promise<string> {
   if (!num) return "";
   const rq = `RQ-${num}`;
   const phoneCandidates = [...text.replace(/RQ\s*-?\s*\d{4,8}/gi, " ").matchAll(/\+?\d[\d\s().-]{7,}\d/g)].map((m) => digits(m[0])).filter((d) => d.length >= 9);
-  if (!phoneCandidates.length) {
-    return `\nPRODUCT REQUEST LOOKUP: the customer asked about request ${rq} but has NOT given the phone number used for it. Ask them to type that phone number so you can check. Do not say whether the request exists and reveal nothing about it.\n`;
-  }
   if (tooMany(req, 20)) return `\nPRODUCT REQUEST LOOKUP: too many lookups; ask the customer to try again in a few minutes or use the Track order page.\n`;
   const { data: r } = await db.from("product_requests").select("request_number,item,status,quote_price,admin_note,phone,created_at").eq("request_number", rq).maybeSingle();
-  if (!r || !phoneCandidates.some((p) => sameDigits(digits(r.phone), p))) {
-    return `\nPRODUCT REQUEST LOOKUP: no request ${rq} matches that phone number. Say you could not find it, ask them to check the request number and the phone they used, or suggest the Track order page or WhatsApp. Reveal nothing else.\n`;
+  if (!r) return `\nPRODUCT REQUEST LOOKUP: no request ${rq} was found. Ask them to check the number, or suggest the Track order page or WhatsApp.\n`;
+  const verified = phoneCandidates.some((p) => sameDigits(digits(r.phone), p));
+  if (!verified) {
+    // Number alone: status only. Item, price and notes stay private until the phone number matches.
+    return `\nPRODUCT REQUEST LOOKUP (number only): request ${rq} was sent ${String(r.created_at).slice(0, 10)}. Status: ${REQ_WORDS[r.status] ?? r.status}. Tell the customer ONLY this status. Do not mention the item, price or any note. If they want the price or details, tell them to type the phone number they used for the request.\n`;
   }
   return `\nPRODUCT REQUEST LOOKUP (verified, safe to share): request ${r.request_number} for "${r.item}", sent ${String(r.created_at).slice(0, 10)}. Status: ${REQ_WORDS[r.status] ?? r.status}.${r.quote_price ? ` Our price: ${rwf(r.quote_price)}.` : ""}${r.admin_note ? ` Note from the shop: ${r.admin_note}.` : ""} Tell the customer this in plain words and mention the Track order page (Track order in the menu) for the full timeline.\n`;
 }
