@@ -54,6 +54,15 @@ function tooMany(req: Request, limit = 12, windowMs = 10 * 60 * 1000) {
   return recent.length > limit;
 }
 
+const clientIp = (req: Request) => (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+/** Persistent per-visitor limit (shared by all function instances). Returns true when the visitor may go on. */
+async function allow(req: Request, action: string, limit: number, windowSeconds: number, extra = ""): Promise<boolean> {
+  const { data, error } = await db.rpc("rate_ok", { p_key: `${action}:${extra || clientIp(req)}`, p_limit: limit, p_window_seconds: windowSeconds });
+  if (error) { console.error("rate_ok failed", error.message); return true; } // never block real customers because the limiter broke
+  return data === true;
+}
+const slowDown = () => json({ error: "Too many requests from your connection. Please wait a little and try again, or contact us on WhatsApp." }, 429);
+
 async function userIdFrom(req: Request): Promise<string | null> {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token || !token.startsWith("ey")) return null;
@@ -671,6 +680,12 @@ Deno.serve(async (req) => {
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Invalid request" }, 400); }
   try {
+    const gates: Record<string, [number, number]> = { place_order: [10, 3600], request: [6, 3600], contact: [6, 3600], identify: [15, 3600], assistant: [60, 3600], verify_invoice: [40, 600], track_order: [30, 600], track_request: [30, 600] };
+    const gate = gates[String(body?.action)];
+    if (gate && !(await allow(req, String(body.action), gate[0], gate[1]))) return slowDown();
+    // The same email address can't be used to flood one person's inbox with our emails.
+    const mailTo = clean(body?.customer?.email ?? body?.email, 120).toLowerCase();
+    if (mailTo && ["place_order", "request"].includes(String(body?.action)) && !(await allow(req, "mail", 5, 3600, mailTo))) return slowDown();
     if (body?.action === "place_order") return await placeOrder(body, await userIdFrom(req), req);
     if (body?.action === "check_promo") return await promoAction(body);
     if (body?.action === "track_order") return await trackOrder(body, req);
