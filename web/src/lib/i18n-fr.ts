@@ -521,4 +521,5 @@ export const fr: Record<string, string> = {
   "Invoice not found": "Facture introuvable",
   "We have no invoice with this ID. Check it carefully, or contact the shop if you think this is a mistake.": "Aucune facture ne porte ce numéro. Vérifiez-le bien, ou contactez la boutique si vous pensez à une erreur.",
   "For privacy, names and contact details are never shown here.": "Par confidentialité, les noms et coordonnées ne sont jamais affichés ici.",
+  "Only photos are allowed (JPG, PNG, WebP or HEIC)": "Seules les photos sont acceptées (JPG, PNG, WebP ou HEIC)",
 }

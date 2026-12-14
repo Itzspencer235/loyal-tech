@@ -175,11 +175,35 @@ async function describeProduct(body: any, req: Request) {
 
 const validPhoto = (p: unknown) => typeof p === "string" && /^uploads\/[A-Za-z0-9._-]{1,120}$/.test(p);
 
+/** What the file really is, judged by its first bytes (the name and the declared type can be faked). */
+function sniffImage(b: Uint8Array): string | null {
+  const at = (i: number, t: string) => [...t].every((c, k) => b[i + k] === c.charCodeAt(0));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b[0] === 0x89 && at(1, "PNG") && b[4] === 0x0d && b[5] === 0x0a) return "image/png";
+  if (at(0, "RIFF") && at(8, "WEBP")) return "image/webp";
+  if (at(4, "ftyp") && ["heic", "heix", "hevc", "hevx", "mif1", "msf1", "heif"].some((t) => at(8, t))) return "image/heic";
+  return null;
+}
+
 async function photoPart(path: string) {
   const { data, error } = await db.storage.from("request-photos").download(path);
   if (error || !data) throw new Error("PHOTO_NOT_FOUND");
   if (data.size > 5 * 1024 * 1024) throw new Error("PHOTO_TOO_LARGE");
-  return { inlineData: { mimeType: data.type || "image/jpeg", data: encodeBase64(new Uint8Array(await data.arrayBuffer())) } };
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  const mime = sniffImage(bytes);
+  if (!mime) { await db.storage.from("request-photos").remove([path]); throw new Error("NOT_AN_IMAGE"); }
+  return { inlineData: { mimeType: mime, data: encodeBase64(bytes) } };
+}
+
+/** True when every uploaded file is a real photo; fakes are deleted from storage. */
+async function allRealPhotos(paths: string[]): Promise<boolean> {
+  let ok = true;
+  for (const p of paths) {
+    const { data } = await db.storage.from("request-photos").download(p);
+    const good = data && data.size <= 5 * 1024 * 1024 && sniffImage(new Uint8Array(await data.slice(0, 16).arrayBuffer()));
+    if (!good) { ok = false; await db.storage.from("request-photos").remove([p]); }
+  }
+  return ok;
 }
 
 const IDENTIFY_PROMPT = `You help a computer and electronics shop in Kigali, Rwanda understand what a customer wants from a photo.
@@ -193,6 +217,7 @@ async function identify(body: any) {
     return json({ item: String(out.item ?? "").slice(0, 120), category: String(out.category ?? ""), details: String(out.details ?? "").slice(0, 600) });
   } catch (e) {
     const m = (e as Error).message;
+    if (m === "NOT_AN_IMAGE") return json({ error: "That file is not a photo. Please upload a JPG, PNG, WebP or HEIC image." }, 400);
     return json({ error: m === "AI_NOT_CONFIGURED" ? "AI is not switched on yet." : "Could not read the photo. Please describe it instead." }, m === "AI_NOT_CONFIGURED" ? 503 : 502);
   }
 }
@@ -268,6 +293,7 @@ async function productRequest(body: any, userId: string | null, req: Request) {
   if (r.item.length < 2 && !r.photos.length) return json({ error: "Tell us what you are looking for, or add a photo." }, 400);
   if (!r.item) r.item = "See photo";
   if (typeof body?.website === "string" && body.website) return json({ ok: true });
+  if (r.photos.length && !(await allRealPhotos(r.photos))) return json({ error: "One of the files is not a real photo. Please upload JPG, PNG, WebP or HEIC images only." }, 400);
 
   const { data: saved, error } = await db.from("product_requests").insert(r).select("id,request_number").single();
   if (error || !saved) { console.error(error); return json({ error: "Could not send your request." }, 500); }

@@ -1,3 +1,4 @@
+import { sniffImage } from '../../lib/imageCheck'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -100,6 +101,9 @@ const CLOUD = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string | undefined
 
 /** Uploads a product photo to Cloudinary (signed by the storefront function), or to Supabase Storage if Cloudinary isn't configured. */
 async function uploadProductImage(file: File): Promise<string> {
+  const kind = await sniffImage(file)
+  if (!kind) throw new Error(`“${file.name}” is not a photo. Use JPG, PNG, WebP or HEIC.`)
+  if (file.size > 10 * 1024 * 1024) throw new Error(`“${file.name}” is larger than 10 MB.`)
   if (CLOUD && !IS_DEMO) {
     const sig = await callStorefront<{ timestamp: number; signature: string; api_key: string; folder: string }>({ action: 'cloudinary_sign' })
     const form = new FormData()
@@ -113,8 +117,8 @@ async function uploadProductImage(file: File): Promise<string> {
     if (!res.ok || !data.secure_url) throw new Error(data?.error?.message ?? 'Upload to Cloudinary failed.')
     return data.secure_url as string
   }
-  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${file.name.split('.').pop()?.toLowerCase() || 'jpg'}`
-  const { error } = await supabase.storage.from('product-images').upload(path, file, { cacheControl: '31536000', contentType: file.type })
+  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${kind.ext}`
+  const { error } = await supabase.storage.from('product-images').upload(path, file, { cacheControl: '31536000', contentType: kind.mime })
   if (error) throw new Error(error.message)
   return supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl
 }

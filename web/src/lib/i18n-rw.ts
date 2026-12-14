@@ -521,4 +521,5 @@ export const rw: Record<string, string> = {
   "Invoice not found": "Fagitire ntibonetse",
   "We have no invoice with this ID. Check it carefully, or contact the shop if you think this is a mistake.": "Nta fagitire dufite ifite iyi nomero. Ongera urebe neza, cyangwa uvugane n'iduka niba ubona ari ikosa.",
   "For privacy, names and contact details are never shown here.": "Kubera ubwiru, amazina n'amakuru y'itumanaho ntagaragara hano.",
+  "Only photos are allowed (JPG, PNG, WebP or HEIC)": "Emera amafoto gusa (JPG, PNG, WebP cyangwa HEIC)",
 }

@@ -1,3 +1,4 @@
+import { sniffImage, MAX_PHOTO_BYTES } from '../lib/imageCheck'
 import { useT } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -33,16 +34,16 @@ export default function RequestPage() {
     if (!files) return
     const list = Array.from(files).slice(0, MAX - photos.length)
     for (const file of list) {
-      if (!file.type.startsWith('image/')) continue
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
-      const path = `uploads/${crypto.randomUUID()}.${ext}`
-      const preview = URL.createObjectURL(file)
-      setPhotos((p) => [...p, { path, preview, uploading: true }])
-      if (file.size > 5 * 1024 * 1024) {
+      const kind = await sniffImage(file)
+      const path = `uploads/${crypto.randomUUID()}.${kind?.ext ?? 'bin'}`
+      const preview = kind ? URL.createObjectURL(file) : ''
+      setPhotos((p) => [...p, { path, preview, uploading: !!kind, error: kind ? undefined : tr('Only photos are allowed (JPG, PNG, WebP or HEIC)') }])
+      if (!kind) continue
+      if (file.size > MAX_PHOTO_BYTES) {
         setPhotos((p) => p.map((x) => (x.path === path ? { ...x, uploading: false, error: tr('Larger than 5 MB') } : x)))
         continue
       }
-      const { error } = await supabase.storage.from('request-photos').upload(path, file, { contentType: file.type })
+      const { error } = await supabase.storage.from('request-photos').upload(path, file, { contentType: kind.mime })
       setPhotos((p) => p.map((x) => (x.path === path ? { ...x, uploading: false, error: error ? tr('Upload failed') : undefined } : x)))
     }
   }
