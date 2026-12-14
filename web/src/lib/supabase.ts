@@ -34,7 +34,7 @@ export type Settings = {
   enable_filters: boolean; enable_compare: boolean; default_warranty: string | null; low_stock_threshold: number
 }
 export type Order = {
-  id: string; order_number: string; customer_name: string; phone: string; email: string | null
+  id: string; order_number: string; invoice_no?: string; payment_method?: string; customer_name: string; phone: string; email: string | null
   fulfilment: 'pickup' | 'delivery'; address: string | null; notes: string | null; total: number
   status: 'new' | 'confirmed' | 'ready' | 'completed' | 'cancelled'; created_at: string
   subtotal?: number | null; discount?: number; promo_code?: string | null

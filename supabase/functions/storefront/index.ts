@@ -352,6 +352,7 @@ async function placeOrder(body: any, userId: string | null, req: Request) {
     fulfilment: c.fulfilment === "delivery" ? "delivery" : "pickup",
     address: clean(c.address, 300) || null,
     notes: clean(c.notes, 1000) || null,
+    payment_method: PAYMENT_METHODS.includes(c.payment_method) ? c.payment_method : "cash",
   };
   if (customer.customer_name.length < 2) return json({ error: "Please enter your name." }, 400);
   if (!/^[+0-9 ()-]{9,20}$/.test(customer.phone)) return json({ error: "Please enter a valid phone number." }, 400);
@@ -421,7 +422,8 @@ async function placeOrder(body: any, userId: string | null, req: Request) {
   await sendEmail(await shopRecipients(s), `New order ${order.order_number} — ${rwf(total)}`,
     wrap(`New order ${order.order_number}`, `
       <p><b>${esc(customer.customer_name)}</b> · ${esc(customer.phone)}${customer.email ? " · " + esc(customer.email) : ""}</p>
-      <p>${customer.fulfilment === "delivery" ? "Delivery to: " + esc(customer.address) : "Pickup at the shop"}</p>
+      <p>${customer.fulfilment === "delivery" ? "Delivery to: " + esc(customer.address) : "Pickup at the shop"} · Payment: ${esc(PAYMENT_LABEL[customer.payment_method])}</p>
+      <p style="color:#475569">Invoice ${esc(order.invoice_no)}</p>
       ${customer.notes ? `<p>Note: ${esc(customer.notes)}</p>` : ""}
       ${table}
       <p style="margin-top:20px"><a href="https://wa.me/${esc(customer.phone.replace(/\D/g, "").replace(/^0/, "250"))}"
@@ -432,13 +434,13 @@ async function placeOrder(body: any, userId: string | null, req: Request) {
     await sendEmail([{ email: customer.email, name: customer.customer_name }], `Your Loyal Tech order ${order.order_number}`,
       wrap("Order received", `
         <p>Hi ${esc(customer.customer_name)},</p>
-        <p>Thank you for your order! We'll call or WhatsApp you shortly on <b>${esc(customer.phone)}</b> to confirm availability and payment.</p>
+        <p>Thank you for your order! Your invoice number is <b>${esc(order.invoice_no)}</b>. We'll call or WhatsApp you shortly on <b>${esc(customer.phone)}</b> to confirm availability and payment.</p>
         ${table}
         ${trackingLine(req, order.order_number)}
         <p>Questions? WhatsApp us at <a href="https://wa.me/${esc(s.whatsapp)}">${esc(s.phone)}</a>.</p>`), s.email);
   }
 
-  return json({ order_number: order.order_number, total, subtotal, discount, promo_code: promoCode, items: lines });
+  return json({ order_number: order.order_number, invoice_no: order.invoice_no, payment_method: customer.payment_method, total, subtotal, discount, promo_code: promoCode, items: lines });
 }
 
 
@@ -495,6 +497,9 @@ async function promoAction(body: any) {
     label: r.promo.kind === "percent" ? `${r.promo.value}% off` : `${rwf(r.promo.value)} off` });
 }
 
+const PAYMENT_METHODS = ["cash", "momo_mtn", "momo_airtel", "card", "bank"];
+const PAYMENT_LABEL: Record<string, string> = { cash: "Cash (on pickup / delivery)", momo_mtn: "MTN Mobile Money", momo_airtel: "Airtel Money", card: "Card", bank: "Bank transfer" };
+
 const STEP_TEXT: Record<string, { title: string; text: (o: any, s: any) => string }> = {
   confirmed: { title: "Order confirmed", text: () => "Good news — your order is confirmed. We are preparing it now." },
   ready: { title: "Order ready", text: (o, s) => o.fulfilment === "delivery"
@@ -521,13 +526,25 @@ async function trackOrder(body: any, req: Request) {
   const notFound = json({ error: "We couldn't find an order with these details. Check the order number and the phone number used when ordering." }, 404);
   if (!/^LT-\d{3,8}$/.test(num) || phone.length < 8) return notFound;
   const { data: o } = await db.from("orders")
-    .select("id,order_number,customer_name,phone,email,fulfilment,address,notes,total,subtotal,discount,promo_code,status,created_at,order_items(name,price,qty)")
+    .select("id,order_number,invoice_no,payment_method,customer_name,phone,email,fulfilment,address,notes,total,subtotal,discount,promo_code,status,created_at,order_items(name,price,qty)")
     .eq("order_number", num).maybeSingle();
   if (!o || !sameDigits(digits(o.phone), phone)) return notFound;
   const { data: events } = await db.from("order_events").select("status,note,created_at").eq("order_id", o.id).order("created_at");
   const s = await getSettings();
   const { id: _id, ...order } = o as any;
   return json({ order, events: events ?? [], shop: { name: "Loyal Tech", phone: s.phone, whatsapp: s.whatsapp, email: s.email, address: s.address } });
+}
+
+/** Public invoice check (QR code on the PDF). Shows only whether the invoice is real plus basic facts, never names or contact details. */
+async function verifyInvoice(body: any, req: Request) {
+  if (tooMany(req, 30)) return json({ error: "Too many tries. Please wait a few minutes." }, 429);
+  const no = clean(body?.invoice_no, 30).toUpperCase().replace(/\s+/g, "");
+  if (!/^INV-\d{4}-\d{5}-[A-Z0-9]{4}$/.test(no)) return json({ valid: false });
+  const { data: o } = await db.from("orders").select("invoice_no,created_at,total,status,payment_method,order_items(qty)").eq("invoice_no", no).maybeSingle();
+  if (!o) return json({ valid: false });
+  const s = await getSettings();
+  return json({ valid: true, invoice_no: o.invoice_no, date: o.created_at, total: o.total, status: o.status, payment_method: o.payment_method,
+    items: (o.order_items ?? []).reduce((n: number, i: any) => n + i.qty, 0), shop: { name: "Loyal Tech", phone: s.phone } });
 }
 
 async function orderStatus(body: any, req: Request) {
@@ -660,6 +677,7 @@ Deno.serve(async (req) => {
     if (body?.action === "track_request") return await trackRequest(body, req);
     if (body?.action === "request_status") return await requestStatus(body, req);
     if (body?.action === "email_test") return await emailTest(req);
+    if (body?.action === "verify_invoice") return await verifyInvoice(body, req);
     if (body?.action === "order_status") return await orderStatus(body, req);
     if (body?.action === "contact") return await contact(body);
     if (body?.action === "request") return await productRequest(body, await userIdFrom(req), req);

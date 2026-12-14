@@ -30,8 +30,8 @@ products[3].price = 45000; products[3].old_price = 55000; products[3].sale_ends_
 products[0].warranty = '6 months shop warranty'
 
 const orders: any[] = [
-  { id: 'o2', user_id: 'demo-user', order_number: 'LT-1002', customer_name: 'Sample customer A', phone: '0788 000 001', email: null, fulfilment: 'delivery', address: 'Kicukiro, near the market', notes: null, total: 710000, subtotal: 710000, discount: 0, promo_code: null, status: 'new', created_at: ago(2) },
-  { id: 'o1', order_number: 'LT-1001', customer_name: 'Sample customer B', phone: '0788 000 002', email: null, fulfilment: 'pickup', address: null, notes: 'Will come on Saturday', total: 45000, subtotal: 45000, discount: 0, promo_code: null, status: 'completed', created_at: ago(30) },
+  { id: 'o2', user_id: 'demo-user', order_number: 'LT-1002', invoice_no: 'INV-2026-00002-K7QX', payment_method: 'momo_mtn', customer_name: 'Sample customer A', phone: '0788 000 001', email: null, fulfilment: 'delivery', address: 'Kicukiro, near the market', notes: null, total: 710000, subtotal: 710000, discount: 0, promo_code: null, status: 'new', created_at: ago(2) },
+  { id: 'o1', order_number: 'LT-1001', invoice_no: 'INV-2026-00001-GMGW', payment_method: 'cash', customer_name: 'Sample customer B', phone: '0788 000 002', email: null, fulfilment: 'pickup', address: null, notes: 'Will come on Saturday', total: 45000, subtotal: 45000, discount: 0, promo_code: null, status: 'completed', created_at: ago(30) },
 ]
 const order_items: any[] = [
   { id: 1, order_id: 'o2', product_id: 1, name: 'Lenovo ThinkPad T14', price: 650000, qty: 1 },
@@ -105,6 +105,11 @@ class Query implements PromiseLike<any> {
   like(k: string, v: string) { const re = new RegExp('^' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$'); this.filters.push((r) => re.test(r[k])); return this }
   order(k: string, o?: { ascending?: boolean }) { this.sorts.push([k, o?.ascending ?? true]); return this }
   limit(n: number) { this.max = n; return this }
+  or(expr: string) {
+    const terms = expr.split(',').map((t) => { const m = t.match(/^(\w+)\.ilike\.%(.*)%$/); return m ? { k: m[1], v: m[2].toLowerCase() } : null }).filter(Boolean) as { k: string; v: string }[]
+    this.filters.push((r) => terms.some((t) => String(r[t.k] ?? '').toLowerCase().includes(t.v)))
+    return this
+  }
   maybeSingle() { this.singleMode = 'maybe'; return this }
   singleRow() { this.singleMode = 'one'; return this }
   run() {
@@ -215,6 +220,12 @@ export const demoClient: any = {
         if (!o || d(o.phone) !== d(String(body.phone))) return fail('We could not find an order with that number and phone.')
         return { data: { order: { ...o, order_items: order_items.filter((i) => i.order_id === o.id) }, events: [{ status: 'new', note: null, created_at: o.created_at }], shop: { phone: settings[0].phone, whatsapp: settings[0].whatsapp, email: settings[0].email, address: settings[0].address } }, error: null }
       }
+      if (body.action === 'verify_invoice') {
+        const o = orders.find((x: any) => x.invoice_no === String(body.invoice_no).trim().toUpperCase())
+        if (!o) return { data: { valid: false }, error: null }
+        const its = order_items.filter((i: any) => i.order_id === o.id)
+        return { data: { valid: true, invoice_no: o.invoice_no, date: o.created_at, total: o.total, status: o.status, payment_method: o.payment_method, items: its.reduce((n: number, i: any) => n + i.qty, 0), shop: { name: 'Loyal Tech', phone: settings[0].phone } }, error: null }
+      }
       if (body.action === 'order_status') { const o = orders.find((x) => x.id === body.order_id); if (o) o.status = body.status; return { data: { ok: true, emailed: false }, error: null } }
       if (body.action === 'contact') { contact_messages.unshift({ id: ++seq, ...body, handled: false, created_at: new Date().toISOString() }); return { data: { ok: true }, error: null } }
       const lines = body.items.map((i: any) => { const p = products.find((x) => x.id === i.product_id)!; return { product_id: p.id, name: p.name, price: eff(p), qty: i.qty } })
@@ -224,9 +235,10 @@ export const demoClient: any = {
       const total = subtotal - discount
       const id = 'o' + ++seq
       const order_number = `LT-${1000 + orders.length + 1}`
-      orders.unshift({ id, user_id: 'demo-user', order_number, customer_name: body.customer.name, phone: body.customer.phone, email: body.customer.email || null, fulfilment: body.customer.fulfilment, address: body.customer.address || null, notes: body.customer.notes || null, total, subtotal, discount, promo_code: discount ? pr.code : null, status: 'new', created_at: new Date().toISOString() })
+      const invoice_no = `INV-2026-${String(orders.length + 1).padStart(5, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+      orders.unshift({ id, user_id: 'demo-user', order_number, invoice_no, payment_method: body.customer.payment_method || 'cash', customer_name: body.customer.name, phone: body.customer.phone, email: body.customer.email || null, fulfilment: body.customer.fulfilment, address: body.customer.address || null, notes: body.customer.notes || null, total, subtotal, discount, promo_code: discount ? pr.code : null, status: 'new', created_at: new Date().toISOString() })
       lines.forEach((l: any) => order_items.push({ id: ++seq, order_id: id, ...l }))
-      return { data: { order_number, total, subtotal, discount, promo_code: discount ? pr.code : null, items: lines }, error: null }
+      return { data: { order_number, invoice_no, payment_method: body.customer.payment_method || 'cash', total, subtotal, discount, promo_code: discount ? pr.code : null, items: lines }, error: null }
     },
   },
 }

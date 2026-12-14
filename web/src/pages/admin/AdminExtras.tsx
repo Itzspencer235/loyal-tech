@@ -3,6 +3,8 @@ import { Check, Copy, Download, Loader2, MessageCircle, Plus, Share2, Tag, Trash
 import { supabase, type Order, type Product, type Settings } from '../../lib/supabase'
 import { imgUrl, productUrl, rwf } from '../../lib/format'
 import { photoFile, shareText } from '../../lib/share'
+import { downloadInvoice } from '../../lib/invoice'
+import { paymentLabel } from '../../lib/payment'
 import { buildXlsx, downloadBlob } from '../../lib/xlsx'
 import { useStore } from '../../lib/store'
 
@@ -283,3 +285,70 @@ export function AdminPromos() {
     </>
   )
 }
+
+/* ---------------- Verify an invoice ---------------- */
+export function AdminInvoices() {
+  const { settings } = useStore()
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('inv') ?? '')
+  const [rows, setRows] = useState<InvRow[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [searched, setSearched] = useState('')
+
+  const load = async (term: string) => {
+    setBusy(true); setSearched(term.trim())
+    const t = term.trim().replace(/[%,()]/g, '')
+    let query = supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).limit(t ? 20 : 15)
+    if (t) query = query.or(`invoice_no.ilike.%${t}%,order_number.ilike.%${t}%,customer_name.ilike.%${t}%,phone.ilike.%${t}%`)
+    const { data } = await query
+    setRows((data as InvRow[]) ?? []); setBusy(false)
+  }
+  useEffect(() => { load(q) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const exact = rows && searched && rows.length === 1 && rows[0].invoice_no.toUpperCase() === searched.toUpperCase().replace(/\s+/g, '')
+  return (
+    <div>
+      <Title title="Verify an invoice" text="Type or paste an invoice ID (or scan the QR code on a printed invoice) to see what was bought, when and how it was paid. You can also search by order number, customer name or phone." />
+      <form onSubmit={(e) => { e.preventDefault(); load(q) }} className="mb-6 flex gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} className="input font-mono" placeholder="INV-2026-00001-ABCD" aria-label="Invoice ID" />
+        <button className="btn-primary !px-6" disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Check'}</button>
+      </form>
+      {rows && searched && rows.length === 0 && (
+        <div className="rounded-2xl border-2 border-red-200 bg-red-50 p-5 text-red-800"><b>No invoice found</b> for “{searched}”. Check the ID carefully — it may be fake or mistyped.</div>
+      )}
+      {exact && <div className="mb-4 flex items-center gap-2 rounded-2xl border-2 border-green-200 bg-green-50 p-4 font-bold text-green-800"><Check className="h-5 w-5" /> Valid invoice — it was issued by Loyal Tech.</div>}
+      <div className="space-y-3">
+        {(rows ?? []).map((o) => (
+          <div key={o.id} className="card p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-lg font-extrabold text-navy-900">{o.invoice_no}</p>
+                <p className="text-sm text-slate-500">Order {o.order_number} · {new Date(o.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold capitalize">{o.status}</span>
+            </div>
+            <div className="mt-4 grid gap-4 text-sm md:grid-cols-2">
+              <div className="space-y-1">
+                <p><span className="text-slate-500">Customer:</span> <b>{o.customer_name}</b> · {o.phone}</p>
+                <p><span className="text-slate-500">Payment method:</span> <b>{paymentLabel(o.payment_method)}</b></p>
+                <p><span className="text-slate-500">{o.fulfilment === 'delivery' ? 'Delivery to:' : 'Collection:'}</span> {o.fulfilment === 'delivery' ? o.address : 'Pickup at the shop'}</p>
+                {o.promo_code && <p><span className="text-slate-500">Promo:</span> {o.promo_code} (− {rwf(o.discount ?? 0)})</p>}
+              </div>
+              <div className="space-y-1">
+                {o.order_items?.map((i) => <div key={i.id} className="flex justify-between gap-3"><span>{i.name} × {i.qty}</span><b>{rwf(i.price * i.qty)}</b></div>)}
+                <div className="flex justify-between border-t border-slate-200 pt-1 text-base font-extrabold"><span>Total</span><span>{rwf(o.total)}</span></div>
+              </div>
+            </div>
+            <button className="btn-outline mt-4 !px-4 !py-2" onClick={() => downloadInvoice({
+              number: o.order_number, invoiceNo: o.invoice_no, payment: o.payment_method, date: o.created_at, status: o.status,
+              customer: { name: o.customer_name, phone: o.phone, email: o.email, address: o.address }, fulfilment: o.fulfilment,
+              items: (o.order_items ?? []).map((i) => ({ name: i.name, qty: i.qty, price: i.price })),
+              subtotal: o.subtotal ?? o.total + (o.discount ?? 0), discount: o.discount ?? 0, promo: o.promo_code, total: o.total,
+              shop: { phone: settings.phone, email: settings.email, address: settings.address, whatsapp: settings.whatsapp }, warranty: settings.default_warranty,
+            })}><Download className="h-4 w-4" /> Download invoice</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+type InvRow = Order & { invoice_no: string }

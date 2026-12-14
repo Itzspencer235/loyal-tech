@@ -1,7 +1,10 @@
 import { asset } from '../components/ui'
+import { paymentLabel, verifyUrl } from './payment'
 
 export type InvoiceData = {
   number: string
+  invoiceNo?: string | null
+  payment?: string | null
   date: string
   status?: string
   customer: { name: string; phone: string; email?: string | null; address?: string | null }
@@ -42,19 +45,21 @@ export async function downloadInvoice(d: InvoiceData) {
 
   doc.setFont('helvetica', 'bold').setFontSize(26).setTextColor(...navy).text('INVOICE', W - M, 21, { align: 'right' })
   doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(...grey)
-  doc.text(`No. ${d.number}`, W - M, 28, { align: 'right' })
-  doc.text(`Date: ${new Date(d.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, W - M, 33, { align: 'right' })
-  if (d.status) doc.text(`Order status: ${d.status}`, W - M, 38, { align: 'right' })
+  let hy = 28
+  if (d.invoiceNo) { doc.setFont('helvetica', 'bold').setTextColor(...navy).text(`Invoice ID: ${d.invoiceNo}`, W - M, hy, { align: 'right' }); doc.setFont('helvetica', 'normal').setTextColor(...grey); hy += 5 }
+  doc.text(`Order: ${d.number}`, W - M, hy, { align: 'right' }); hy += 5
+  doc.text(`Date: ${new Date(d.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, W - M, hy, { align: 'right' }); hy += 5
+  if (d.status) { doc.text(`Order status: ${d.status}`, W - M, hy, { align: 'right' }); hy += 5 }
 
-  doc.setDrawColor(...blue).setLineWidth(0.8).line(M, 44, W - M, 44)
+  doc.setDrawColor(...blue).setLineWidth(0.8).line(M, hy + 1, W - M, hy + 1)
 
   // From / To
-  let y = 54
+  let y = hy + 10
   doc.setFont('helvetica', 'bold').setFontSize(8).setTextColor(...grey).text('FROM', M, y).text('BILL TO', 110, y)
   doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(...navy)
   const from = ['Loyal Tech - Computer Solutions', d.shop.address, `Tel / WhatsApp: ${d.shop.phone}`, d.shop.email]
   from.forEach((t, i) => doc.text(doc.splitTextToSize(t, 85), M, y + 6 + i * 5))
-  const to = [d.customer.name, d.customer.phone, d.customer.email || '', d.fulfilment === 'delivery' ? `Delivery: ${d.customer.address ?? ''}` : 'Pickup at the shop'].filter(Boolean)
+  const to = [d.customer.name, d.customer.phone, d.customer.email || '', d.fulfilment === 'delivery' ? `Delivery: ${d.customer.address ?? ''}` : 'Pickup at the shop', `Payment: ${paymentLabel(d.payment)}`].filter(Boolean)
   let ty = y + 6
   to.forEach((t) => { const lines = doc.splitTextToSize(t, 84) as string[]; doc.text(lines, 110, ty); ty += lines.length * 5 })
 
@@ -101,10 +106,20 @@ export async function downloadInvoice(d: InvoiceData) {
     d.warranty ? `Warranty: ${d.warranty} (unless stated otherwise on the product). Keep this invoice as proof of purchase.` : 'Keep this invoice as proof of purchase.',
     'Prices are in Rwandan Francs (RWF). Payment is arranged with the shop on pickup, delivery or Mobile Money.',
   ]
-  notes.forEach((t) => { const l = doc.splitTextToSize(t, W - 2 * M) as string[]; doc.text(l, M, y); y += l.length * 4.5 })
+  const qrY = y - 2
+  notes.forEach((t) => { const l = doc.splitTextToSize(t, d.invoiceNo ? W - 2 * M - 38 : W - 2 * M) as string[]; doc.text(l, M, y); y += l.length * 4.5 })
+
+  if (d.invoiceNo) {
+    try {
+      const QR = await import('qrcode')
+      const png = await QR.toDataURL(verifyUrl(d.invoiceNo), { margin: 1, width: 300, errorCorrectionLevel: 'M' })
+      doc.addImage(png, 'PNG', W - M - 28, qrY, 28, 28)
+      doc.setFont('helvetica', 'normal').setFontSize(7).setTextColor(...grey).text('Scan to verify', W - M - 14, qrY + 31, { align: 'center' })
+    } catch { /* the invoice is still valid without the QR code */ }
+  }
 
   doc.setFillColor(...navy).rect(0, 284, W, 13, 'F')
   doc.setFont('helvetica', 'bold').setFontSize(9).setTextColor(255, 255, 255).text('Thank you for choosing Loyal Tech', W / 2, 292, { align: 'center' })
 
-  doc.save(`Invoice-${d.number}.pdf`)
+  doc.save(`Invoice-${d.invoiceNo ?? d.number}.pdf`)
 }

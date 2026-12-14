@@ -8,6 +8,7 @@ import { useTitle } from '../lib/hooks'
 import { rwf, productUrl, waLink } from '../lib/format'
 import { Empty, PageHeader } from '../components/ui'
 import { downloadInvoice } from '../lib/invoice'
+import { PAYMENT_METHODS } from '../lib/payment'
 
 function Thumb({ image, name }: { image: string | null; name: string }) {
   return (
@@ -126,7 +127,7 @@ export function CheckoutPage() {
   const promo = usePromo()
   const discount = promo.info?.discount ?? 0
   const nav = useNavigate()
-  const [f, setF] = useState({ name: '', phone: '', email: '', fulfilment: 'pickup', address: '', notes: '' })
+  const [f, setF] = useState({ name: '', phone: '', email: '', fulfilment: 'pickup', address: '', notes: '', payment_method: 'cash' })
   useEffect(() => {
     if (profile) setF((x) => ({ ...x, name: x.name || profile.full_name || '', phone: x.phone || profile.phone || '', email: x.email || profile.email || session?.user.email || '' }))
   }, [profile, session])
@@ -140,7 +141,7 @@ export function CheckoutPage() {
     e.preventDefault()
     setBusy(true); setErr('')
     try {
-      const res = await callStorefront<{ order_number: string; total: number; subtotal: number; discount: number; promo_code: string | null; items: { name: string; qty: number; price: number }[] }>({
+      const res = await callStorefront<{ order_number: string; invoice_no: string; payment_method: string; total: number; subtotal: number; discount: number; promo_code: string | null; items: { name: string; qty: number; price: number }[] }>({
         action: 'place_order',
         customer: f,
         promo_code: promo.info ? promo.code : '',
@@ -180,6 +181,17 @@ export function CheckoutPage() {
               ))}
             </div>
             {f.fulfilment === 'delivery' && <div><label className="label" htmlFor="c-addr">{tr('Delivery address *')}</label><input id="c-addr" required className="input" placeholder={tr('District, sector, street / landmark')} value={f.address} onChange={upd('address')} /></div>}
+            <div>
+              <p className="label">{tr('How will you pay?')}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {PAYMENT_METHODS.map((m) => (
+                  <label key={m.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 px-4 py-3 text-sm font-semibold transition ${f.payment_method === m.id ? 'border-brand-600 bg-brand-50/60' : 'border-slate-200 hover:border-slate-300'}`}>
+                    <input type="radio" name="payment_method" value={m.id} checked={f.payment_method === m.id} onChange={() => setF({ ...f, payment_method: m.id })} className="accent-brand-600" />
+                    {tr(m.label)}
+                  </label>
+                ))}
+              </div>
+            </div>
             <div><label className="label" htmlFor="c-notes">{tr('Notes (optional)')}</label><textarea id="c-notes" className="input min-h-24" placeholder={tr('Preferred time, questions about the product…')} value={f.notes} onChange={upd('notes')} /></div>
           </div>
         </div>
@@ -202,7 +214,7 @@ export function CheckoutPage() {
   )
 }
 
-type SuccessState = { order_number: string; total: number; subtotal?: number; discount?: number; promo_code?: string | null; items: { name: string; qty: number; price: number }[]; customer: { name: string; phone: string; email: string; fulfilment: string; address: string } }
+type SuccessState = { order_number: string; invoice_no?: string; payment_method?: string; total: number; subtotal?: number; discount?: number; promo_code?: string | null; items: { name: string; qty: number; price: number }[]; customer: { name: string; phone: string; email: string; fulfilment: string; address: string } }
 
 export function OrderSuccessPage() {
   const tr = useT()
@@ -219,6 +231,7 @@ export function OrderSuccessPage() {
           <h1 className="mt-4 text-3xl font-extrabold">{tr('Order received!')}</h1>
           <p className="mt-2 text-slate-300">{tr('Thank you, {name}. Your order number is', { name: s.customer.name.split(' ')[0] })}</p>
           <p className="mt-3 inline-block rounded-xl bg-white/10 px-5 py-2 text-2xl font-extrabold tracking-wider">{s.order_number}</p>
+          {s.invoice_no && <p className="mt-2 text-sm text-white/80">{tr('Invoice ID')}: <span className="font-mono font-bold">{s.invoice_no}</span></p>}
         </div>
         <div className="space-y-5 p-8">
           <p className="text-slate-600">{tr("We'll contact you shortly to confirm availability and payment. For the fastest response, send your order to us on WhatsApp:")}</p>
@@ -231,7 +244,7 @@ export function OrderSuccessPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <Link to={`/track?order=${encodeURIComponent(s.order_number)}`} state={{ phone: s.customer.phone }} className="btn-outline !py-3"><PackageSearch className="h-4 w-4" /> {tr('Track this order')}</Link>
             <button onClick={() => downloadInvoice({
-              number: s.order_number, date: new Date().toISOString(), status: 'Received',
+              number: s.order_number, invoiceNo: s.invoice_no, payment: s.payment_method, date: new Date().toISOString(), status: 'Received',
               customer: { name: s.customer.name, phone: s.customer.phone, email: s.customer.email, address: s.customer.address },
               fulfilment: s.customer.fulfilment === 'delivery' ? 'delivery' : 'pickup', items: s.items,
               subtotal: s.subtotal ?? s.total, discount: s.discount ?? 0, promo: s.promo_code, total: s.total,

@@ -11,7 +11,7 @@ import { PageHeader } from '../components/ui'
 
 type Tracked = {
   order: {
-    order_number: string; customer_name: string; phone: string; email: string | null; fulfilment: 'pickup' | 'delivery'; address: string | null
+    order_number: string; invoice_no?: string; payment_method?: string; customer_name: string; phone: string; email: string | null; fulfilment: 'pickup' | 'delivery'; address: string | null
     total: number; subtotal: number | null; discount: number; promo_code: string | null; status: string; created_at: string
     order_items: { name: string; price: number; qty: number }[]
   }
@@ -124,7 +124,7 @@ export default function TrackPage() {
           <div className="mt-8 space-y-6">
             <div className="card p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">{tr('Order')}</p><p className="text-2xl font-extrabold text-navy-900">{o.order_number}</p></div>
+                <div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">{tr('Order')}</p><p className="text-2xl font-extrabold text-navy-900">{o.order_number}</p>{o.invoice_no && <p className="mt-1 font-mono text-xs text-slate-500">{tr('Invoice ID')}: {o.invoice_no}</p>}</div>
                 <button onClick={() => look()} className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700"><RefreshCw className="h-4 w-4" /> {tr('Refresh')}</button>
               </div>
 
@@ -163,7 +163,7 @@ export default function TrackPage() {
               <p className="mt-4 text-sm text-slate-500">{delivery ? `${tr('Delivery to')}: ${o.address ?? ''}` : `${tr('Pickup at')}: ${res.shop.address}`}</p>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <button onClick={() => downloadInvoice({
-                  number: o.order_number, date: o.created_at, status: o.status.charAt(0).toUpperCase() + o.status.slice(1),
+                  number: o.order_number, invoiceNo: o.invoice_no, payment: o.payment_method, date: o.created_at, status: o.status.charAt(0).toUpperCase() + o.status.slice(1),
                   customer: { name: o.customer_name, phone: o.phone, email: o.email, address: o.address }, fulfilment: o.fulfilment,
                   items: o.order_items, subtotal: o.subtotal ?? o.total + o.discount, discount: o.discount, promo: o.promo_code, total: o.total,
                   shop: res.shop, warranty: settings.default_warranty,

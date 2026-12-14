@@ -9,6 +9,7 @@ import { conditionLabel, imgUrl, rwf, slugify, timeAgo, waLink } from '../../lib
 import { ProductImage, Stars } from '../../components/ui'
 import { ADMIN } from '../../lib/adminPath'
 import { downloadInvoice } from '../../lib/invoice'
+import { paymentLabel } from '../../lib/payment'
 import { ShareDialog } from './AdminExtras'
 
 const STATUS_STYLE: Record<Order['status'], string> = {
@@ -394,7 +395,7 @@ export function AdminOrders() {
             <div key={o.id} className="card overflow-hidden">
               <button onClick={() => setOpenId(openId === o.id ? null : o.id)} className="flex w-full flex-wrap items-center gap-x-6 gap-y-2 p-5 text-left">
                 <span className="font-extrabold text-navy-900">{o.order_number}</span>
-                <span className="flex-1 text-sm"><b>{o.customer_name}</b> · {o.phone}<span className="block text-xs text-slate-400">{timeAgo(o.created_at)} · {o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}</span></span>
+                <span className="flex-1 text-sm"><b>{o.customer_name}</b> · {o.phone}<span className="block text-xs text-slate-400">{timeAgo(o.created_at)} · {o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'} · {paymentLabel(o.payment_method).split(' (')[0]}<span className="block font-mono">{o.invoice_no}</span></span></span>
                 <span className="font-bold">{rwf(o.total)}</span>
                 <span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${STATUS_STYLE[o.status]}`}>{o.status}</span>
               </button>
@@ -411,7 +412,7 @@ export function AdminOrders() {
                     {o.notes && <p>Notes: {o.notes}</p>}
                     <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Message for the customer (optional, goes in the email)" className="input !py-2 text-sm" maxLength={300} />
                     <div className="flex flex-wrap gap-2 pt-2">
-                      <button onClick={() => downloadInvoice({ number: o.order_number, date: o.created_at, status: o.status, customer: { name: o.customer_name, phone: o.phone, email: o.email, address: o.address }, fulfilment: o.fulfilment, items: (o.order_items ?? []).map((i) => ({ name: i.name, qty: i.qty, price: i.price })), subtotal: o.subtotal ?? o.total + (o.discount ?? 0), discount: o.discount ?? 0, promo: o.promo_code, total: o.total, shop: { phone: settings.phone, email: settings.email, address: settings.address, whatsapp: settings.whatsapp }, warranty: settings.default_warranty })} className="btn-outline !px-4 !py-2"><FileDown className="h-4 w-4" /> Invoice</button>
+                      <button onClick={() => downloadInvoice({ number: o.order_number, invoiceNo: o.invoice_no, payment: o.payment_method, date: o.created_at, status: o.status, customer: { name: o.customer_name, phone: o.phone, email: o.email, address: o.address }, fulfilment: o.fulfilment, items: (o.order_items ?? []).map((i) => ({ name: i.name, qty: i.qty, price: i.price })), subtotal: o.subtotal ?? o.total + (o.discount ?? 0), discount: o.discount ?? 0, promo: o.promo_code, total: o.total, shop: { phone: settings.phone, email: settings.email, address: settings.address, whatsapp: settings.whatsapp }, warranty: settings.default_warranty })} className="btn-outline !px-4 !py-2"><FileDown className="h-4 w-4" /> Invoice</button>
                       <a href={waLink(toWa(o.phone), `Hello ${o.customer_name}, this is Loyal Tech about your order ${o.order_number} (${rwf(o.total)}).`)} target="_blank" rel="noreferrer" className="btn-whatsapp !px-4 !py-2"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
                       <select value={o.status} onChange={(e) => setStatus(o, e.target.value as Order['status'])} className="input !w-auto !py-2">
                         {(['new', 'confirmed', 'ready', 'completed', 'cancelled'] as const).map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
