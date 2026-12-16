@@ -14,7 +14,7 @@
 //   POST { action: "order_status", order_id, status, note } (admins only) -> change status, log it, email the customer
 //   POST { action: "cloudinary_sign" } (admins only) -> signature for a direct product-photo upload to Cloudinary
 // Emails go out through Brevo when BREVO_API_KEY and BREVO_SENDER_EMAIL secrets are set.
-// AI features need the GEMINI_API_KEY secret (optional GEMINI_MODEL, default gemini-3.5-flash-lite).
+// AI features need the GEMINI_API_KEY secret (extra keys GEMINI_API_KEY_2..5 are used when one hits its limit) (optional GEMINI_MODEL, default gemini-3.5-flash-lite).
 // Product photos on Cloudinary need CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET secrets.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -70,23 +70,66 @@ async function userIdFrom(req: Request): Promise<string | null> {
   return data.user?.id ?? null;
 }
 
-async function gemini(parts: unknown[], system: string, history: unknown[] = []) {
-  const key = Deno.env.get("GEMINI_API_KEY");
-  if (!key) throw new Error("AI_NOT_CONFIGURED");
+// Up to 5 keys: GEMINI_API_KEY, GEMINI_API_KEY_2 ... GEMINI_API_KEY_5. A key that hits its limit rests for an hour.
+const geminiKeys = (): { slot: number; key: string }[] =>
+  [["GEMINI_API_KEY", 1], ["GEMINI_API_KEY_2", 2], ["GEMINI_API_KEY_3", 3], ["GEMINI_API_KEY_4", 4], ["GEMINI_API_KEY_5", 5]]
+    .map(([n, slot]) => ({ slot: slot as number, key: (Deno.env.get(n as string) ?? "").trim() })).filter((k) => k.key);
+const keyRest = new Map<number, number>(); // slot -> time it may be used again
+const REST_MS = 60 * 60 * 1000;
+
+async function geminiCall(key: string, body: unknown) {
   const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [...history, { role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json" },
-    }),
+  return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
-  if (!res.ok) { console.error("Gemini error", res.status, await res.text()); throw new Error("AI_FAILED"); }
-  const data = await res.json();
-  const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-  try { return JSON.parse(text); } catch { return { reply: text }; }
+}
+
+async function gemini(parts: unknown[], system: string, history: unknown[] = []) {
+  const keys = geminiKeys();
+  if (!keys.length) throw new Error("AI_NOT_CONFIGURED");
+  const now = Date.now();
+  const ready = keys.filter((k) => (keyRest.get(k.slot) ?? 0) <= now);
+  const order = ready.length ? ready : keys; // if all are resting, try them anyway
+  const body = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [...history, { role: "user", parts }],
+    generationConfig: { responseMimeType: "application/json" },
+  };
+  for (const k of order) {
+    let res: Response;
+    try { res = await geminiCall(k.key, body); } catch (e) { console.error("Gemini network", k.slot, String(e)); continue; }
+    if (res.ok) {
+      const data = await res.json();
+      const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+      try { return JSON.parse(text); } catch { return { reply: text }; }
+    }
+    console.error("Gemini error", "key", k.slot, res.status, (await res.text()).slice(0, 300));
+    if ([429, 403, 400, 401].includes(res.status) || res.status >= 500) {
+      // 429 = limit reached; 400/401/403 = bad or blocked key; 5xx = Google trouble. Move to the next key.
+      keyRest.set(k.slot, Date.now() + (res.status === 429 ? REST_MS : 10 * 60 * 1000));
+      continue;
+    }
+    break;
+  }
+  throw new Error("AI_FAILED");
+}
+
+async function geminiStatus(req: Request) {
+  if (!(await isAdmin(req))) return json({ error: "Only shop admins can do this." }, 403);
+  const have = new Map(geminiKeys().map((k) => [k.slot, k.key]));
+  const out = [];
+  for (let slot = 1; slot <= 5; slot++) {
+    const key = have.get(slot);
+    if (!key) { out.push({ slot, status: "empty" }); continue; }
+    try {
+      const r = await geminiCall(key, { contents: [{ role: "user", parts: [{ text: "Reply with OK" }] }], generationConfig: { maxOutputTokens: 5 } });
+      const status = r.ok ? "working" : r.status === 429 ? "limited" : "invalid";
+      if (status === "working") keyRest.delete(slot); else if (status === "limited") keyRest.set(slot, Date.now() + REST_MS);
+      out.push({ slot, status, code: r.ok ? 200 : r.status, hint: "..." + key.slice(-4) });
+      await r.text();
+    } catch { out.push({ slot, status: "error" }); }
+  }
+  return json({ ok: true, keys: out });
 }
 
 async function isAdmin(req: Request): Promise<boolean> {
@@ -718,6 +761,7 @@ Deno.serve(async (req) => {
     if (body?.action === "track_request") return await trackRequest(body, req);
     if (body?.action === "request_status") return await requestStatus(body, req);
     if (body?.action === "email_test") return await emailTest(req);
+    if (body?.action === "gemini_status") return await geminiStatus(req);
     if (body?.action === "verify_invoice") return await verifyInvoice(body, req);
     if (body?.action === "order_status") return await orderStatus(body, req);
     if (body?.action === "contact") return await contact(body);

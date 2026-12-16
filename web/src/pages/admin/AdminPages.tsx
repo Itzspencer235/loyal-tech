@@ -524,6 +524,39 @@ function EmailTest() {
   )
 }
 
+function GeminiKeys() {
+  type K = { slot: number; status: string; code?: number; hint?: string }
+  const [st, setSt] = useState<{ busy?: boolean; keys?: K[]; err?: string }>({})
+  const run = async () => {
+    setSt({ busy: true })
+    try {
+      const r = await callStorefront<{ keys: K[] }>({ action: 'gemini_status' })
+      setSt({ keys: r.keys })
+    } catch (e) { setSt({ err: (e as Error).message }) }
+  }
+  const label: Record<string, [string, string]> = {
+    working: ['Working', 'bg-green-50 text-green-700'], limited: ['Limit reached', 'bg-amber-50 text-amber-700'],
+    invalid: ['Invalid or blocked', 'bg-red-50 text-red-700'], empty: ['Not added', 'bg-slate-100 text-slate-500'], error: ['Could not test', 'bg-red-50 text-red-700'],
+  }
+  return (
+    <div className="rounded-2xl border border-slate-200 p-4">
+      <p className="font-bold">AI keys (Gemini)</p>
+      <p className="mt-1 text-sm text-slate-500">Up to 5 keys. When one reaches its limit the shop switches to the next and rests the limited one for an hour. Add them in Supabase, Edge Functions, Secrets, as GEMINI_API_KEY, GEMINI_API_KEY_2, GEMINI_API_KEY_3, GEMINI_API_KEY_4 and GEMINI_API_KEY_5.</p>
+      <button type="button" onClick={run} disabled={st.busy} className="btn-outline mt-3 !py-2">{st.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Test all keys</button>
+      {st.err && <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{st.err}</p>}
+      {st.keys && (
+        <ul className="mt-3 space-y-2">
+          {st.keys.map((k) => { const [t, c] = label[k.status] ?? label.error; return (
+            <li key={k.slot} className="flex items-center justify-between rounded-xl border border-slate-100 p-2.5 text-sm">
+              <span className="font-semibold">Key {k.slot}{k.hint ? <span className="ml-2 font-normal text-slate-400">{k.hint}</span> : null}</span>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${c}`}>{t}</span>
+            </li>) })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function AdminSettings() {
   const [s, setS] = useState<Settings | null>(null)
   const [saved, setSaved] = useState(false)
@@ -557,6 +590,7 @@ export function AdminSettings() {
           <input id="s-low" type="number" min={0} max={50} className="input" value={s.low_stock_threshold} onChange={(e) => setS({ ...s, low_stock_threshold: Math.max(0, Number(e.target.value)) })} />
         </div>
         <EmailTest />
+        <GeminiKeys />
         <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
           <p className="font-bold">Website features <span className="font-normal text-slate-500">— switch off if you do not want them</span></p>
           {([['enable_filters', 'Shop filters (RAM, storage, processor, screen, price)'], ['enable_compare', 'Compare products side by side']] as const).map(([k, label]) => (
