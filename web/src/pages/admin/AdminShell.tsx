@@ -14,6 +14,11 @@ function Login() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const google = async () => {
+    setMsg(null)
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}${ADMIN}` } })
+    if (error) setMsg({ ok: false, text: 'Google sign-in is not available. Use the password option.' })
+  }
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true); setMsg(null)
@@ -33,9 +38,11 @@ function Login() {
       <form onSubmit={submit} className="card relative w-full max-w-md space-y-5 p-8 shadow-2xl">
         <Logo />
         <div><h1 className="text-2xl font-extrabold text-navy-900">Staff dashboard</h1><p className="text-sm text-slate-500">Manage products, prices, orders and reviews.</p></div>
+        <button type="button" onClick={google} className="btn-outline w-full !py-3.5">Continue with Google</button>
+        <p className="text-center text-xs text-slate-400">No email needed. Only approved staff emails can enter.</p>
         <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-semibold">
           {(['link', 'password'] as const).map((m) => (
-            <button type="button" key={m} onClick={() => setMode(m)} className={`rounded-lg py-2 ${mode === m ? 'bg-white shadow-sm' : 'text-slate-500'}`}>{m === 'link' ? 'Email link' : 'Password'}</button>
+            <button type="button" key={m} onClick={() => { setMode(m); setMsg(null) }} className={`rounded-lg py-2 ${mode === m ? 'bg-white shadow-sm' : 'text-slate-500'}`}>{m === 'link' ? 'Email link' : 'Password'}</button>
           ))}
         </div>
         <div><label className="label" htmlFor="a-email">Email</label><input id="a-email" type="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
